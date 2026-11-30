@@ -94,7 +94,9 @@ namespace AntiDupl.NET.WinForms
         public CoreOptions CoreOptions { get { return m_coreOptions; } } 
         private CoreOptions m_coreOptions;
         private CoreResult[] m_results;
+        private bool m_managedResults;
         private ResultsOptions.ViewMode m_viewMode = ResultsOptions.ViewMode.VerticalPairTable;
+        internal ResultsOptions.ViewMode PairViewMode => m_viewMode;
 
         private int m_firstSelectedRowIndex = -1;
         private int m_currentRowIndex = -1;
@@ -141,7 +143,7 @@ namespace AntiDupl.NET.WinForms
             m_coreOptions = coreOptions;
             m_mainSplitContainer = mainSplitContainer;
             m_results = new CoreResult[0];
-            m_resultRowSetter = new ResultRowSetter(m_options, this);
+            m_resultRowSetter = new ResultRowSetter(this);
             InitializeComponents();
             if(m_options.resultsOptions.viewMode == ResultsOptions.ViewMode.VerticalPairTable)
             {
@@ -202,7 +204,7 @@ namespace AntiDupl.NET.WinForms
             Columns[(int)ColumnsTypeVertical.Defect].Name = s.ResultsListView_Defect_Column_Text;
             Columns[(int)ColumnsTypeVertical.Transform].Name = s.ResultsListView_Transform_Column_Text;
             Columns[(int)ColumnsTypeVertical.Hint].Name = s.ResultsListView_Hint_Column_Text;
-            if (m_options.resultsOptions.viewMode == ResultsOptions.ViewMode.VerticalPairTable)
+            if (m_viewMode == ResultsOptions.ViewMode.VerticalPairTable)
             {
                 Columns[(int)ColumnsTypeVertical.FileName].Name = s.ResultsListView_FileName_Column_Text;
                 Columns[(int)ColumnsTypeVertical.FileDirectory].Name = s.ResultsListView_FileDirectory_Column_Text;
@@ -213,7 +215,7 @@ namespace AntiDupl.NET.WinForms
                 Columns[(int)ColumnsTypeVertical.FileSize].Name = s.ResultsListView_FileSize_Column_Text;
                 Columns[(int)ColumnsTypeVertical.FileTime].Name = s.ResultsListView_FileTime_Column_Text;
             }
-            if (m_options.resultsOptions.viewMode == ResultsOptions.ViewMode.HorizontalPairTable)
+            if (m_viewMode == ResultsOptions.ViewMode.HorizontalPairTable)
             {
                 Columns[(int)ColumnsTypeHorizontal.FirstFileName].Name = s.ResultsListView_FirstFileName_Column_Text;
                 Columns[(int)ColumnsTypeHorizontal.FirstFileDirectory].Name = s.ResultsListView_FirstFileDirectory_Column_Text;
@@ -239,14 +241,14 @@ namespace AntiDupl.NET.WinForms
         public void UpdateColumnsVisibility()
         {
             m_updateColumnOrder = false;
-            if (m_options.resultsOptions.viewMode == ResultsOptions.ViewMode.VerticalPairTable)
+            if (m_viewMode == ResultsOptions.ViewMode.VerticalPairTable)
             {
                 for (int i = 0; i < (int)ColumnsTypeVertical.Size; i++)
                 {
                     Columns[i].Visible = m_options.resultsOptions.columnOptionsVertical[i].visible;
                 }
             }
-            if (m_options.resultsOptions.viewMode == ResultsOptions.ViewMode.HorizontalPairTable)
+            if (m_viewMode == ResultsOptions.ViewMode.HorizontalPairTable)
             {
                 for (int i = 0; i < (int)ColumnsTypeHorizontal.Size; i++)
                 {
@@ -282,6 +284,20 @@ namespace AntiDupl.NET.WinForms
 
         public void MakeAction(CoreDll.LocalActionType action, CoreDll.TargetType target)
         {
+            if (m_managedResults)
+            {
+                var pairs = new List<CoreResult>();
+                if (target == CoreDll.TargetType.Current && GetCurrentResult() is CoreResult current)
+                    pairs.Add(current);
+                else if (target == CoreDll.TargetType.Selected)
+                {
+                    for (int index = 0; index < m_results.Length; index++)
+                        if (((DataGridViewCustomRow)Rows[index]).selected)
+                            pairs.Add(m_results[index]);
+                }
+                m_mainSplitContainer.ApplyDeepListAction(pairs.ToArray(), action);
+                return;
+            }
             m_makeAction = true;
             ProgressForm progressForm = new ProgressForm(action, target, m_core, m_options, m_coreOptions, m_mainSplitContainer);
             progressForm.Execute();
@@ -337,14 +353,14 @@ namespace AntiDupl.NET.WinForms
             if (keyEventArgs.KeyCode == Keys.ShiftKey || keyEventArgs.KeyCode == Keys.ControlKey || keyEventArgs.KeyCode == Keys.Menu)
                 return;
 
-            if (hotKey == (Keys.Z | Keys.Control) && m_core.CanApply(CoreDll.ActionEnableType.Undo))
+            if (!m_managedResults && hotKey == (Keys.Z | Keys.Control) && m_core.CanApply(CoreDll.ActionEnableType.Undo))
             {
                 ProgressForm progressForm = new ProgressForm(ProgressForm.Type.Undo, m_core, m_options, m_coreOptions, m_mainSplitContainer);
                 progressForm.Execute();
                 return;
             }
 
-            if (hotKey == (Keys.Y | Keys.Control) && m_core.CanApply(CoreDll.ActionEnableType.Redo))
+            if (!m_managedResults && hotKey == (Keys.Y | Keys.Control) && m_core.CanApply(CoreDll.ActionEnableType.Redo))
             {
                 ProgressForm progressForm = new ProgressForm(ProgressForm.Type.Redo, m_core, m_options, m_coreOptions, m_mainSplitContainer);
                 progressForm.Execute();
@@ -395,9 +411,36 @@ namespace AntiDupl.NET.WinForms
 
         public void UpdateResults()
         {
+            m_managedResults = false;
             GetResults();
             UpdateRows();
             Invalidate();
+        }
+
+        internal void UpdateResults(CoreResult[] results, bool managedResults)
+        {
+            m_managedResults = managedResults;
+            m_results = results;
+            ContextMenuStrip = null;
+            UpdateRows();
+            Invalidate();
+        }
+
+        internal bool ApplyPairAction(CoreImageInfo first, CoreImageInfo second, CoreDll.LocalActionType action)
+        {
+            int index = Array.FindIndex(m_results, pair => MainSplitContainer.MatchesPair(pair, first, second));
+            if (index < 0)
+                return false;
+            if (!StringComparer.OrdinalIgnoreCase.Equals(first.path, m_results[index].first.path))
+            {
+                if (action == CoreDll.LocalActionType.DeleteFirst)
+                    action = CoreDll.LocalActionType.DeleteSecond;
+                else if (action == CoreDll.LocalActionType.DeleteSecond)
+                    action = CoreDll.LocalActionType.DeleteFirst;
+            }
+            SetCurrentRow(index);
+            MakeAction(action, CoreDll.TargetType.Current);
+            return true;
         }
 
         public void ClearResults()
@@ -433,16 +476,15 @@ namespace AntiDupl.NET.WinForms
                     Rows.Clear();
                 RowCount = m_results.Length;
 
-                bool[] selection = m_core.GetSelection(0, (uint)m_results.Length);
+                bool[] selection = m_managedResults ? null : m_core.GetSelection(0, (uint)m_results.Length);
 
                 for (int i = 0; i < Rows.Count; i++)
                 {
                     DataGridViewCustomRow row = (DataGridViewCustomRow)Rows[i];
                     row.updated = false;
-                    if (selection != null)
-                        row.selected = selection[i];
+                    row.selected = selection != null && i < selection.Length && selection[i];
                 }
-                int current = m_core.GetCurrent();
+                int current = m_managedResults ? Math.Clamp(m_currentRowIndex, 0, m_results.Length - 1) : m_core.GetCurrent();
                 if (current != -1)
                 {
                     SetCurrentRow(current);
@@ -473,7 +515,7 @@ namespace AntiDupl.NET.WinForms
             DataGridViewColumn dataGridViewColumn = Columns[e.ColumnIndex];
 
             CoreDll.SortType sortType = CoreDll.SortType.ByType;
-            if (m_options.resultsOptions.viewMode == ResultsOptions.ViewMode.VerticalPairTable)
+            if (m_viewMode == ResultsOptions.ViewMode.VerticalPairTable)
             {
                 switch ((ColumnsTypeVertical)e.ColumnIndex)
                 {
@@ -524,7 +566,7 @@ namespace AntiDupl.NET.WinForms
                         break;
                 }
             }
-            if (m_options.resultsOptions.viewMode == ResultsOptions.ViewMode.HorizontalPairTable)
+            if (m_viewMode == ResultsOptions.ViewMode.HorizontalPairTable)
             {
                 switch ((ColumnsTypeHorizontal)e.ColumnIndex)
                 {
@@ -623,7 +665,10 @@ namespace AntiDupl.NET.WinForms
 
             m_options.resultsOptions.sortTypeDefault = (int)sortType;
             m_options.resultsOptions.increasingDefault = direction == ListSortDirection.Ascending;
-            m_core.SortResult(sortType, direction == ListSortDirection.Ascending);
+            if (m_managedResults)
+                m_mainSplitContainer.SortDeepResults(sortType, direction == ListSortDirection.Ascending);
+            else
+                m_core.SortResult(sortType, direction == ListSortDirection.Ascending);
 
             m_mainSplitContainer.UpdateResults();
         }
@@ -631,11 +676,11 @@ namespace AntiDupl.NET.WinForms
         protected override void OnColumnWidthChanged(DataGridViewColumnEventArgs e)
         {
             base.OnColumnWidthChanged(e);
-            if (m_options.resultsOptions.viewMode == ResultsOptions.ViewMode.VerticalPairTable)
+            if (m_viewMode == ResultsOptions.ViewMode.VerticalPairTable)
             {
                 m_options.resultsOptions.columnOptionsVertical[e.Column.Index].width = Columns[e.Column.Index].Width;
             }
-            if (m_options.resultsOptions.viewMode == ResultsOptions.ViewMode.HorizontalPairTable)
+            if (m_viewMode == ResultsOptions.ViewMode.HorizontalPairTable)
             {
                 m_options.resultsOptions.columnOptionsHorizontal[e.Column.Index].width = Columns[e.Column.Index].Width;
             }
@@ -646,11 +691,11 @@ namespace AntiDupl.NET.WinForms
             base.OnColumnDisplayIndexChanged(e);
             if (m_updateColumnOrder)
             {
-                if (m_options.resultsOptions.viewMode == ResultsOptions.ViewMode.VerticalPairTable)
+                if (m_viewMode == ResultsOptions.ViewMode.VerticalPairTable)
                 {
                     m_options.resultsOptions.columnOptionsVertical[e.Column.Index].order = Columns[e.Column.Index].DisplayIndex;
                 }
-                if (m_options.resultsOptions.viewMode == ResultsOptions.ViewMode.HorizontalPairTable)
+                if (m_viewMode == ResultsOptions.ViewMode.HorizontalPairTable)
                 {
                     m_options.resultsOptions.columnOptionsHorizontal[e.Column.Index].order = Columns[e.Column.Index].DisplayIndex;
                 }
@@ -725,7 +770,8 @@ namespace AntiDupl.NET.WinForms
                         SetRowSelection(false);
                         Invalidate();
                     }
-                    ContextMenuStrip = m_core.CanApply(CoreDll.ActionEnableType.Any) ? m_contextMenuStrip : null;
+                    ContextMenuStrip = (m_managedResults ? e.RowIndex < m_results.Length : m_core.CanApply(CoreDll.ActionEnableType.Any))
+                        ? m_contextMenuStrip : null;
                 }
             }
             else
@@ -824,9 +870,10 @@ namespace AntiDupl.NET.WinForms
                 if (m_results.Length > 0)
                 {
                     ((DataGridViewCustomRow)Rows[index]).current = true;
-                    m_core.SetCurrent(index);
+                    if (!m_managedResults)
+                        m_core.SetCurrent(index);
                 }
-                else
+                else if (!m_managedResults)
                 {
                     m_core.SetCurrent(-1);
                 }
@@ -893,7 +940,8 @@ namespace AntiDupl.NET.WinForms
                 DataGridViewCustomRow row = (DataGridViewCustomRow)Rows[i];
                 row.selected = value;
             }
-            m_core.SetSelection((UInt32)beginRowIndex, (UInt32)(endRowIndex - beginRowIndex), value);
+            if (!m_managedResults)
+                m_core.SetSelection((UInt32)beginRowIndex, (UInt32)(endRowIndex - beginRowIndex), value);
         }
 
         protected override void OnVisibleChanged(EventArgs e)

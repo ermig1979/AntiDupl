@@ -8,46 +8,68 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using AntiDupl.NET.Core;
+using AntiDupl.NET.Core.Original;
 
 namespace AntiDupl.NET.WinForms
 {
     internal sealed class GroupComparisonView : Panel
     {
-        private const int ThumbnailWidth = 112;
-        private const int ThumbnailHeight = 74;
-
         private readonly CoreLib m_core;
         private readonly Action m_refreshResults;
         private readonly GroupComparisonCanvas m_top = new();
         private readonly GroupComparisonCanvas m_bottom = new();
-        private readonly ComboBox m_groupSelector = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 160 };
-        private readonly Button m_previous = new() { Text = "‹", AutoSize = true };
-        private readonly Button m_next = new() { Text = "›", AutoSize = true };
-        private readonly Button m_fit = new() { AutoSize = true };
-        private readonly Button m_actualSize = new() { Text = "100 %", AutoSize = true };
-        private readonly Button m_ignore = new() { AutoSize = true };
-        private readonly Button m_recycle = new() { AutoSize = true };
-        private readonly Button m_star = new() { Text = "★", AutoSize = true };
+        private readonly ToolStripComboBox m_groupSelector = new()
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList, AutoSize = false, Width = 148, Overflow = ToolStripItemOverflow.Never
+        };
+        private readonly ToolStripButton m_previous = new("‹") { Overflow = ToolStripItemOverflow.Never };
+        private readonly ToolStripButton m_next = new("›") { Overflow = ToolStripItemOverflow.Never };
+        private readonly ToolStripButton m_fit = new();
+        private readonly ToolStripButton m_actualSize = new("100 %");
+        private readonly ToolStripButton m_recycle = new();
+        private readonly ToolStripButton m_toggleList = new() { Overflow = ToolStripItemOverflow.Never };
+        private readonly ToolStripButton m_deleteTop = ActionButton("DeleteFirstVerticalButton");
+        private readonly ToolStripButton m_deleteBottom = ActionButton("DeleteSecondVerticalButton");
+        private readonly ToolStripButton m_deleteBoth = ActionButton("DeleteBothVerticalButton");
+        private readonly ToolStripButton m_mistake = ActionButton("MistakeButton");
+        private readonly Button m_star = new() { AutoSize = true };
         private readonly Label m_topName = new() { AutoEllipsis = true, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
         private readonly Label m_bottomName = new() { AutoEllipsis = true, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
         private readonly CheckBox m_markTop = new() { AutoSize = true, Anchor = AnchorStyles.Right };
         private readonly CheckBox m_markBottom = new() { AutoSize = true, Anchor = AnchorStyles.Right };
         private readonly FlowLayoutPanel m_thumbnails = new()
         {
-            Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(3), Margin = Padding.Empty
+            Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown,
+            WrapContents = false, Padding = new Padding(3), Margin = Padding.Empty
         };
         private readonly Label m_empty = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter };
         private readonly TableLayoutPanel m_pictures = new() { Dock = DockStyle.Fill, Margin = Padding.Empty };
         private readonly ToolTip m_tips = new();
         private readonly Queue<Thumbnail> m_pendingThumbnails = new();
         private readonly System.Windows.Forms.Timer m_thumbnailTimer = new() { Interval = 15 };
+        private readonly System.Windows.Forms.Timer m_thumbnailClickTimer = new() { Interval = SystemInformation.DoubleClickTime };
+        private Thumbnail m_clickedThumbnail;
+        private CoreImageInfo m_previousCandidate;
         private readonly HashSet<string> m_recycledPaths = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, ComparisonGroup> m_savedGroups = new(StringComparer.OrdinalIgnoreCase);
 
         private ComparisonGroup m_group;
         private bool m_syncingControls;
+        private bool m_listVisible;
+        private CoreImageInfo[][] m_groups = Array.Empty<CoreImageInfo[]>();
+        public event Action ToggleList;
+        public Func<CoreImageInfo, CoreImageInfo, CoreDll.LocalActionType, bool> ApplyPairAction { get; set; }
+        public Action<string> ReportFileAction { get; set; }
+        internal ToolStripItem[] ToolbarItems { get; }
 
         private static Strings Texts => Resources.Strings.Current;
+
+        private static ToolStripButton ActionButton(string icon) => new()
+        {
+            Image = Resources.Images.Get(icon),
+            ImageScaling = ToolStripItemImageScaling.None,
+            DisplayStyle = ToolStripItemDisplayStyle.Image
+        };
 
         public GroupComparisonView(CoreLib core, Action refreshResults)
         {
@@ -55,32 +77,25 @@ namespace AntiDupl.NET.WinForms
             m_refreshResults = refreshResults;
             Dock = DockStyle.Fill;
 
-            var toolbar = new FlowLayoutPanel
-            {
-                Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(4)
+            ToolbarItems = new ToolStripItem[] {
+                new ToolStripSeparator(), m_previous, m_groupSelector, m_next, m_fit, m_actualSize,
+                m_toggleList, m_deleteTop, m_deleteBottom, m_deleteBoth, m_mistake, m_recycle
             };
-            toolbar.Controls.AddRange(new Control[] {
-                m_previous, m_groupSelector, m_next, m_fit, m_actualSize, m_ignore, m_recycle
-            });
-
-            var sidebar = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
-            m_thumbnails.Dock = DockStyle.Bottom;
-            sidebar.Controls.Add(m_thumbnails);
-            sidebar.SizeChanged += (_, _) => SizeThumbnailStrip();
+            m_thumbnails.ClientSizeChanged += (_, _) => SizeThumbnailTiles();
 
             m_pictures.ColumnCount = 2;
-            m_pictures.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 73));
-            m_pictures.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 27));
+            m_pictures.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 68));
+            m_pictures.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32));
             m_pictures.RowCount = 2;
             m_pictures.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
             m_pictures.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
             m_pictures.Controls.Add(CreatePreview(m_top, m_topName, m_markTop), 0, 0);
             m_pictures.Controls.Add(CreatePreview(m_bottom, m_bottomName, m_markBottom, m_star), 0, 1);
-            m_pictures.Controls.Add(sidebar, 1, 1);
+            m_pictures.Controls.Add(m_thumbnails, 1, 0);
+            m_pictures.SetRowSpan(m_thumbnails, 2);
 
             Controls.Add(m_pictures);
             Controls.Add(m_empty);
-            Controls.Add(toolbar);
 
             m_groupSelector.SelectedIndexChanged += (_, _) =>
             {
@@ -92,8 +107,12 @@ namespace AntiDupl.NET.WinForms
             m_fit.Click += (_, _) => FitImages();
             m_actualSize.Click += (_, _) => SetView(1f, m_top.Center);
             m_star.Click += (_, _) => PromoteCandidate();
-            m_ignore.Click += (_, _) => IgnoreGroup();
             m_recycle.Click += (_, _) => RecycleMarked();
+            m_toggleList.Click += (_, _) => ToggleList?.Invoke();
+            m_deleteTop.Click += (_, _) => DeletePairImages(CoreDll.LocalActionType.DeleteFirst, m_group.Reference.path);
+            m_deleteBottom.Click += (_, _) => DeletePairImages(CoreDll.LocalActionType.DeleteSecond, m_group.Candidate.path);
+            m_deleteBoth.Click += (_, _) => DeletePairImages(CoreDll.LocalActionType.DeleteBoth, m_group.Reference.path, m_group.Candidate.path);
+            m_mistake.Click += (_, _) => ApplyPairAction?.Invoke(m_group.Reference, m_group.Candidate, CoreDll.LocalActionType.Mistake);
             m_top.ViewChanged += (zoom, center) => SetView(zoom, center);
             m_bottom.ViewChanged += (zoom, center) => SetView(zoom, center);
             m_top.ImageOpened += () => OpenImage(m_group?.Reference);
@@ -101,6 +120,7 @@ namespace AntiDupl.NET.WinForms
             m_markTop.CheckedChanged += (_, _) => SetMarked(m_group?.Reference, m_markTop.Checked);
             m_markBottom.CheckedChanged += (_, _) => SetMarked(m_group?.Candidate, m_markBottom.Checked);
             m_thumbnailTimer.Tick += (_, _) => LoadNextThumbnail();
+            m_thumbnailClickTimer.Tick += (_, _) => FinishThumbnailClick();
 
             Resources.Strings.OnCurrentChange += UpdateStrings;
             UpdateStrings();
@@ -130,12 +150,48 @@ namespace AntiDupl.NET.WinForms
             return panel;
         }
 
-        public void UpdateGroups()
+        public void SetGroups(IEnumerable<CoreImageInfo[]> groups)
+        {
+            m_groups = groups.ToArray();
+            UpdateGroups();
+        }
+
+        public void SetListVisible(bool visible)
+        {
+            m_listVisible = visible;
+            m_toggleList.Checked = visible;
+            m_toggleList.Text = Texts.GroupComparison_List;
+            m_toggleList.ToolTipText = visible ? Texts.GroupComparison_HideList : Texts.GroupComparison_ShowList;
+            m_toggleList.AccessibleName = m_toggleList.ToolTipText;
+        }
+
+        public void ShowPair(CoreResult result)
+        {
+            var path = StringComparer.OrdinalIgnoreCase;
+            if (result?.first == null || result.second == null)
+                return;
+            foreach (ComparisonGroup group in m_groupSelector.Items)
+            {
+                CoreImageInfo first = group.Images.FirstOrDefault(image => path.Equals(image.path, result.first.path));
+                CoreImageInfo second = group.Images.FirstOrDefault(image => path.Equals(image.path, result.second.path));
+                if (first == null || second == null)
+                    continue;
+                group.Reference = first;
+                group.Candidate = second;
+                if (m_groupSelector.SelectedItem == group)
+                    ShowGroup(group);
+                else
+                    m_groupSelector.SelectedItem = group;
+                return;
+            }
+        }
+
+        private void UpdateGroups()
         {
             var visible = new List<ComparisonGroup>();
-            foreach (CoreGroup group in m_core.GetGroup(0, m_core.GetGroupSize()) ?? Array.Empty<CoreGroup>())
+            foreach (CoreImageInfo[] group in m_groups)
             {
-                var images = group?.images?.Where(image => image != null && image.width > 0 && image.height > 0
+                var images = group.Where(image => image != null
                         && !string.IsNullOrEmpty(image.path) && !m_recycledPaths.Contains(image.path))
                     .DistinctBy(image => image.path, StringComparer.OrdinalIgnoreCase).ToArray();
                 if (images == null || images.Length < 2)
@@ -152,22 +208,19 @@ namespace AntiDupl.NET.WinForms
                     entry.ReplaceImages(images);
                 }
 
-                if (!entry.Ignored)
-                {
-                    entry.Title = string.Format(Texts.GroupComparison_Group, visible.Count + 1, images.Length);
-                    visible.Add(entry);
-                }
+                entry.Title = string.Format(Texts.GroupComparison_Group, visible.Count + 1, images.Length);
+                visible.Add(entry);
             }
 
             int index = m_groupSelector.SelectedIndex;
             int retainedIndex = visible.IndexOf(m_group);
             m_syncingControls = true;
-            m_groupSelector.BeginUpdate();
+            m_groupSelector.ComboBox.BeginUpdate();
             m_groupSelector.Items.Clear();
             m_groupSelector.Items.AddRange(visible.ToArray());
             m_groupSelector.SelectedIndex = visible.Count == 0 ? -1
                 : retainedIndex >= 0 ? retainedIndex : Math.Clamp(index, 0, visible.Count - 1);
-            m_groupSelector.EndUpdate();
+            m_groupSelector.ComboBox.EndUpdate();
             m_syncingControls = false;
             ShowGroup((ComparisonGroup)m_groupSelector.SelectedItem);
         }
@@ -184,6 +237,7 @@ namespace AntiDupl.NET.WinForms
 
         public void ClearGroups()
         {
+            m_groups = Array.Empty<CoreImageInfo[]>();
             m_savedGroups.Clear();
             m_recycledPaths.Clear();
             m_syncingControls = true;
@@ -200,7 +254,8 @@ namespace AntiDupl.NET.WinForms
             m_groupSelector.Enabled = group != null;
             m_previous.Enabled = m_groupSelector.SelectedIndex > 0;
             m_next.Enabled = group != null && m_groupSelector.SelectedIndex < m_groupSelector.Items.Count - 1;
-            m_fit.Enabled = m_actualSize.Enabled = m_ignore.Enabled = group != null;
+            m_fit.Enabled = m_actualSize.Enabled = m_star.Enabled = group != null;
+            m_deleteTop.Enabled = m_deleteBottom.Enabled = m_deleteBoth.Enabled = m_mistake.Enabled = group != null;
 
             SetPreview(m_top, m_topName, group?.Reference, Texts.GroupComparison_Reference);
             SetPreview(m_bottom, m_bottomName, group?.Candidate, Texts.GroupComparison_Candidate);
@@ -221,45 +276,85 @@ namespace AntiDupl.NET.WinForms
         private void RebuildThumbnails()
         {
             ClearThumbnails();
-            if (m_group == null)
-                return;
-
             m_thumbnails.SuspendLayout();
-            foreach (CoreImageInfo image in m_group.Images.Where(image => image != m_group.Reference))
-            {
-                var thumbnail = new Thumbnail(image, Texts.GroupComparison_Mark);
-                thumbnail.Preview.Click += (_, _) => SelectCandidate(thumbnail.File);
-                thumbnail.Preview.MouseDoubleClick += (_, e) =>
-                {
-                    if (e.Button == MouseButtons.Left)
-                        OpenImage(thumbnail.File);
-                };
-                thumbnail.Mark.CheckedChanged += (_, _) => SetMarked(thumbnail.File, thumbnail.Mark.Checked);
-                m_tips.SetToolTip(thumbnail.Preview, image.path);
-                m_thumbnails.Controls.Add(thumbnail);
-                m_pendingThumbnails.Enqueue(thumbnail);
-            }
+            if (m_group != null)
+                foreach (CoreImageInfo image in m_group.Images.Where(IsThumbnail))
+                    AddThumbnail(image);
+            bool hasThumbnails = m_thumbnails.Controls.Count > 0;
+            m_pictures.ColumnStyles[0].Width = hasThumbnails ? 68 : 100;
+            m_pictures.ColumnStyles[1].Width = hasThumbnails ? 32 : 0;
+            m_thumbnails.Visible = hasThumbnails;
+            SizeThumbnailTiles();
             m_thumbnails.ResumeLayout();
-            SizeThumbnailStrip();
-            m_thumbnailTimer.Start();
+            m_thumbnails.AutoScrollPosition = Point.Empty;
+            if (hasThumbnails)
+                m_thumbnailTimer.Start();
         }
 
-        private void SizeThumbnailStrip()
-        {
-            if (m_thumbnails.Parent == null || m_thumbnails.Controls.Count == 0)
-                return;
+        private bool IsThumbnail(CoreImageInfo image) => image != m_group.Reference && image != m_group.Candidate;
 
-            Control tile = m_thumbnails.Controls[0];
-            int width = m_thumbnails.Parent.ClientSize.Width - m_thumbnails.Padding.Horizontal;
-            int totalHeight = m_thumbnails.Parent.ClientSize.Height;
-            int columns = Math.Max(1, width / (tile.Width + tile.Margin.Horizontal));
-            int rows = (m_thumbnails.Controls.Count + columns - 1) / columns;
-            m_thumbnails.Height = Math.Min(totalHeight,
-                rows * (tile.Height + tile.Margin.Vertical) + m_thumbnails.Padding.Vertical);
+        private Thumbnail AddThumbnail(CoreImageInfo image)
+        {
+            var thumbnail = new Thumbnail(image, Texts.GroupComparison_Mark);
+            thumbnail.Preview.MouseClick += (_, e) =>
+            {
+                if (e.Button != MouseButtons.Left)
+                    return;
+                FinishThumbnailClick();
+                if (thumbnail.IsDisposed || m_group == null || !IsThumbnail(image))
+                    return;
+                // Update the comparison immediately; keep the tile just long enough
+                // for Windows to deliver a possible double-click to the same image.
+                m_previousCandidate = m_group.Candidate;
+                m_clickedThumbnail = thumbnail;
+                SetCandidate(image);
+                m_thumbnailClickTimer.Start();
+            };
+            thumbnail.Preview.MouseDoubleClick += (_, e) =>
+            {
+                if (e.Button != MouseButtons.Left)
+                    return;
+                FinishThumbnailClick();
+                SelectCandidate(image);
+                OpenImage(image);
+            };
+            thumbnail.Mark.CheckedChanged += (_, _) => SetMarked(image, thumbnail.Mark.Checked);
+            m_tips.SetToolTip(thumbnail.Preview, image.path);
+            m_thumbnails.Controls.Add(thumbnail);
+            m_pendingThumbnails.Enqueue(thumbnail);
+            return thumbnail;
+        }
+
+        private void CancelThumbnailClick()
+        {
+            m_thumbnailClickTimer.Stop();
+            m_clickedThumbnail = null;
+            m_previousCandidate = null;
+        }
+
+        private void FinishThumbnailClick()
+        {
+            if (m_clickedThumbnail == null)
+                return;
+            CoreImageInfo clicked = m_clickedThumbnail.File;
+            CoreImageInfo previous = m_previousCandidate;
+            CancelThumbnailClick();
+            ReplaceSelectedThumbnail(clicked, previous);
+        }
+
+        private void SizeThumbnailTiles()
+        {
+            int scrollbar = m_thumbnails.VerticalScroll.Visible ? 0 : SystemInformation.VerticalScrollBarWidth;
+            int available = m_thumbnails.ClientSize.Width - m_thumbnails.Padding.Horizontal - scrollbar;
+            m_thumbnails.SuspendLayout();
+            foreach (Thumbnail tile in m_thumbnails.Controls)
+                tile.ResizeToWidth(available);
+            m_thumbnails.ResumeLayout();
         }
 
         private void ClearThumbnails()
         {
+            CancelThumbnailClick();
             m_thumbnailTimer.Stop();
             m_pendingThumbnails.Clear();
             m_thumbnails.SuspendLayout();
@@ -272,12 +367,17 @@ namespace AntiDupl.NET.WinForms
         {
             if (!Visible || Form.ActiveForm != FindForm())
                 return;
-            if (m_pendingThumbnails.TryDequeue(out Thumbnail thumbnail))
+            while (m_pendingThumbnails.TryDequeue(out Thumbnail thumbnail))
             {
+                if (thumbnail.IsDisposed)
+                    continue;
                 CoreImageInfo image = thumbnail.File;
-                double scale = Math.Min(ThumbnailWidth / (double)image.width, ThumbnailHeight / (double)image.height);
+                int width = Math.Clamp(thumbnail.Preview.ClientSize.Width, 320, 640);
+                double scale = Math.Min(1, Math.Min(width / (double)Math.Max(1, image.width),
+                    (width * 2 / 3) / (double)Math.Max(1, image.height)));
                 var size = new Size(Math.Max(1, (int)(image.width * scale)), Math.Max(1, (int)(image.height * scale)));
                 thumbnail.Preview.Image = BitmapWorker.LoadBitmap(m_core, size, image.path);
+                break;
             }
             if (m_pendingThumbnails.Count == 0)
                 m_thumbnailTimer.Stop();
@@ -285,27 +385,43 @@ namespace AntiDupl.NET.WinForms
 
         private void SelectCandidate(CoreImageInfo image)
         {
-            if (image == m_group.Candidate)
+            FinishThumbnailClick();
+            if (m_group == null || !IsThumbnail(image))
                 return;
+            CoreImageInfo previous = m_group.Candidate;
+            SetCandidate(image);
+            ReplaceSelectedThumbnail(image, previous);
+        }
+
+        private void SetCandidate(CoreImageInfo image)
+        {
             m_group.Candidate = image;
             SetPreview(m_bottom, m_bottomName, image, Texts.GroupComparison_Candidate);
             SyncMarks();
         }
 
-        private void PromoteCandidate()
+        private void ReplaceSelectedThumbnail(CoreImageInfo image, CoreImageInfo previous)
         {
-            (m_group.Reference, m_group.Candidate) = (m_group.Candidate, m_group.Reference);
-            SetPreview(m_top, m_topName, m_group.Reference, Texts.GroupComparison_Reference);
-            SetPreview(m_bottom, m_bottomName, m_group.Candidate, Texts.GroupComparison_Candidate);
-            RebuildThumbnails();
+            int scroll = -m_thumbnails.AutoScrollPosition.Y;
+            m_thumbnails.SuspendLayout();
+            m_thumbnails.Controls.OfType<Thumbnail>().FirstOrDefault(tile => tile.File == image)?.Dispose();
+            Thumbnail returned = AddThumbnail(previous);
+            int index = m_group.Images.Where(IsThumbnail).TakeWhile(photo => photo != previous).Count();
+            m_thumbnails.Controls.SetChildIndex(returned, index);
+            SizeThumbnailTiles();
+            m_thumbnails.ResumeLayout();
+            m_thumbnails.AutoScrollPosition = new Point(0, scroll);
+            m_thumbnailTimer.Start();
             SyncMarks();
         }
 
-        private void IgnoreGroup()
+        private void PromoteCandidate()
         {
-            m_group.Ignored = true;
-            m_group.Marked.Clear();
-            UpdateGroups();
+            FinishThumbnailClick();
+            (m_group.Reference, m_group.Candidate) = (m_group.Candidate, m_group.Reference);
+            SetPreview(m_top, m_topName, m_group.Reference, Texts.GroupComparison_Reference);
+            SetPreview(m_bottom, m_bottomName, m_group.Candidate, Texts.GroupComparison_Candidate);
+            SyncMarks();
         }
 
         private void FitImages() => SetView(null, new PointF(0.5f, 0.5f));
@@ -348,48 +464,61 @@ namespace AntiDupl.NET.WinForms
         {
             string[] marked = m_group.Images.Where(image => m_group.Marked.Contains(image.path))
                 .Select(image => image.path).ToArray();
-            string names = string.Join(Environment.NewLine, marked.Take(12).Select(Path.GetFileName));
-            if (marked.Length > 12)
-                names += Environment.NewLine + "…";
+            DeleteFiles(marked, true);
+        }
 
-            if (MessageBox.Show(this, string.Format(Texts.GroupComparison_ConfirmRecycle, marked.Length, names),
-                    Resources.ProductName, MessageBoxButtons.YesNo, MessageBoxIcon.Question,
-                    MessageBoxDefaultButton.Button2) != DialogResult.Yes)
-                return;
+        private void DeletePairImages(CoreDll.LocalActionType action, params string[] paths)
+        {
+            if (ApplyPairAction?.Invoke(m_group.Reference, m_group.Candidate, action) != true)
+                DeleteFiles(paths, true);
+        }
 
+        internal void DeleteFiles(IEnumerable<string> paths, bool toRecycleBin)
+        {
+            ReportFileAction?.Invoke("");
             var failures = new List<string>();
             var removed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (string path in marked)
+            foreach (string path in paths.Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 try
                 {
-                    if (!GroupPhotoRecycleBin.Move(path, FindForm().Handle))
+                    if (toRecycleBin)
                     {
-                        failures.Add(path);
-                        continue;
+                        if (!GroupPhotoRecycleBin.Move(path, FindForm()?.Handle ?? IntPtr.Zero))
+                        {
+                            failures.Add(path);
+                            continue;
+                        }
                     }
-                    m_group.Marked.Remove(path);
+                    else
+                    {
+                        File.Delete(path);
+                    }
                     removed.Add(path);
                 }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException or COMException)
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or COMException
+                    or ArgumentException or NotSupportedException or InvalidCastException)
                 {
-                    failures.Add(path + Environment.NewLine + error.Message);
+                    failures.Add(path);
                 }
             }
             if (removed.Count > 0)
             {
-                CoreImageInfo[] remaining = m_group.Images.Where(image => !removed.Contains(image.path)).ToArray();
-                m_savedGroups.Remove(GroupKey(m_group.Images));
-                if (remaining.Length >= 2)
-                    m_savedGroups[GroupKey(remaining)] = m_group;
+                if (m_group != null)
+                {
+                    m_group.Marked.ExceptWith(removed);
+                    CoreImageInfo[] remaining = m_group.Images.Where(image => !removed.Contains(image.path)).ToArray();
+                    m_savedGroups.Remove(GroupKey(m_group.Images));
+                    if (remaining.Length >= 2)
+                        m_savedGroups[GroupKey(remaining)] = m_group;
+                }
                 m_recycledPaths.UnionWith(removed);
                 m_thumbnailTimer.Stop();
                 m_refreshResults();
             }
 
             if (failures.Count > 0)
-                MessageBox.Show(this, Texts.GroupComparison_RecycleFailed + Environment.NewLine + string.Join(Environment.NewLine, failures),
-                    Resources.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                ReportFileAction?.Invoke(Texts.GroupComparison_DeleteFailed + " " + string.Join(", ", failures.Select(Path.GetFileName)));
         }
 
         private void OpenImage(CoreImageInfo image)
@@ -409,16 +538,24 @@ namespace AntiDupl.NET.WinForms
         private void UpdateStrings()
         {
             m_fit.Text = Texts.GroupComparison_Fit;
-            m_ignore.Text = Texts.GroupComparison_Ignore;
+            SetListVisible(m_listVisible);
+            m_deleteTop.ToolTipText = Texts.ResultsPreviewDuplPair_DeleteFirstButton_ToolTip_Text;
+            m_deleteBottom.ToolTipText = Texts.ResultsPreviewDuplPair_DeleteSecondButton_ToolTip_Text;
+            m_deleteBoth.ToolTipText = Texts.ResultsPreviewDuplPair_DeleteBothButton_ToolTip_Text;
+            m_mistake.AccessibleName = m_mistake.ToolTipText = Texts.GroupComparison_Ignore;
             m_empty.Text = Texts.GroupComparison_Empty;
-            m_markTop.Text = m_markBottom.Text = Texts.GroupComparison_Mark;
+            m_markTop.Text = m_markBottom.Text = Texts.GroupComparison_MarkShort;
+            m_markTop.AccessibleName = m_markBottom.AccessibleName = Texts.GroupComparison_Mark;
+            m_tips.SetToolTip(m_markTop, Texts.GroupComparison_Mark);
+            m_tips.SetToolTip(m_markBottom, Texts.GroupComparison_Mark);
             m_star.AccessibleName = Texts.GroupComparison_Promote;
+            m_star.Text = "★ " + Texts.GroupComparison_Promote;
             m_groupSelector.AccessibleName = Texts.ViewModeMenuItem_GroupComparison_Text;
             m_previous.AccessibleName = Texts.ResultsPreviewBase_PreviousButton_ToolTip_Text;
             m_next.AccessibleName = Texts.ResultsPreviewBase_NextButton_ToolTip_Text;
             m_tips.SetToolTip(m_star, m_star.AccessibleName);
-            m_tips.SetToolTip(m_previous, m_previous.AccessibleName);
-            m_tips.SetToolTip(m_next, m_next.AccessibleName);
+            m_previous.ToolTipText = m_previous.AccessibleName;
+            m_next.ToolTipText = m_next.AccessibleName;
             if (m_groupSelector.Items.Count > 0 && Parent != null)
                 UpdateGroups();
             else
@@ -431,7 +568,10 @@ namespace AntiDupl.NET.WinForms
             {
                 Resources.Strings.OnCurrentChange -= UpdateStrings;
                 m_thumbnailTimer.Dispose();
+                m_thumbnailClickTimer.Dispose();
                 m_tips.Dispose();
+                foreach (ToolStripItem item in ToolbarItems)
+                    item.Dispose();
             }
             base.Dispose(disposing);
         }
@@ -442,7 +582,6 @@ namespace AntiDupl.NET.WinForms
             public CoreImageInfo Reference { get; set; }
             public CoreImageInfo Candidate { get; set; }
             public HashSet<string> Marked { get; } = new(StringComparer.OrdinalIgnoreCase);
-            public bool Ignored { get; set; }
             public string Title { get; set; }
 
             public ComparisonGroup(CoreImageInfo[] images) => ReplaceImages(images);
@@ -474,8 +613,6 @@ namespace AntiDupl.NET.WinForms
                 string name = Path.GetFileName(image.path);
                 Padding = new Padding(3);
                 Margin = new Padding(2);
-                Width = ThumbnailWidth + Padding.Horizontal;
-                Height = ThumbnailHeight + Padding.Vertical + 22;
                 Preview = new PictureBox
                 {
                     Dock = DockStyle.Fill, SizeMode = PictureBoxSizeMode.Zoom, Margin = Padding.Empty,
@@ -492,6 +629,12 @@ namespace AntiDupl.NET.WinForms
                 RowStyles.Add(new RowStyle(SizeType.Absolute, 22));
                 Controls.Add(Preview, 0, 0);
                 Controls.Add(Mark, 0, 1);
+            }
+
+            public void ResizeToWidth(int available)
+            {
+                int width = Math.Max(1, available - Margin.Horizontal);
+                Size = new Size(width, Math.Max(48, (width - Padding.Horizontal) * 2 / 3) + Padding.Vertical + 22);
             }
 
             protected override void Dispose(bool disposing)

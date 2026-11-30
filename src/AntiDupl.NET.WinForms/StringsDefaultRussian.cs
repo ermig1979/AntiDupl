@@ -40,13 +40,14 @@ namespace AntiDupl.NET.WinForms
             s.GroupComparison_Candidate = "Сравнение";
             s.GroupComparison_Mark = "Отметить для удаления в корзину";
             s.GroupComparison_Promote = "Сделать образцом";
+            s.GroupComparison_MarkShort = "Отметить";
             s.GroupComparison_Fit = "Вписать";
+            s.GroupComparison_List = "Список";
             s.GroupComparison_Ignore = "Не дубликаты";
             s.GroupComparison_Empty = "Нет групп для проверки. Добавьте папку и начните поиск.";
             s.GroupComparison_PreviewUnavailable = "Предпросмотр недоступен";
             s.GroupComparison_Recycle = "В корзину ({0})";
-            s.GroupComparison_ConfirmRecycle = "Переместить отмеченные фото ({0}) в корзину Windows?\n\n{1}";
-            s.GroupComparison_RecycleFailed = "Не удалось переместить в корзину следующие файлы.";
+            s.GroupComparison_DeleteFailed = "Не удалось удалить:";
             
             s.OkButton_Text = "OK";
             s.CancelButton_Text = "Отмена";

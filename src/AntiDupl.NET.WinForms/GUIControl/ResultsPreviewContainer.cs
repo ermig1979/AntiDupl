@@ -78,6 +78,8 @@ namespace AntiDupl.NET.WinForms
 
         private void CurrentResultChanged()
         {
+            if (Parent == null)
+                return;
             CoreResult result = m_mainSplitContainer.resultsListView.GetCurrentResult();
             State state = State.Empty;
             if (result != null)

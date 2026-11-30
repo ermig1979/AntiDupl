@@ -34,6 +34,7 @@ using System.IO;
 
 using AntiDupl.NET.Core;
 using AntiDupl.NET.Core.Original;
+using AntiDupl.NET.Deep.Models;
 
 namespace AntiDupl.NET.WinForms
 {
@@ -52,7 +53,12 @@ namespace AntiDupl.NET.WinForms
             Stopped,
             Finish
         }
-        State m_state = State.Start;
+        private volatile State m_state = State.Start;
+        private readonly string m_dinoPath;
+        private CancellationTokenSource m_deepCancellation;
+        private volatile DeepProgress m_deepProgress;
+        private CoreResult[] m_deepResults;
+        private Exception m_deepError;
 
         private CoreLib m_core;
         private Options m_options;
@@ -69,19 +75,28 @@ namespace AntiDupl.NET.WinForms
         private ProgressPanel m_progressPanel;
         private NotifyIcon m_notifyIcon;
 
-        public SearchExecuterForm(CoreLib core, Options options, CoreOptions coreOptions, MainSplitContainer mainSplitContainer, MainForm mainForm)
+        public SearchExecuterForm(CoreLib core, Options options, CoreOptions coreOptions, MainSplitContainer mainSplitContainer, MainForm mainForm, string dinoPath = null)
         {
             m_core = core;
             m_options = options;
             m_coreOptions = coreOptions;
             m_mainSplitContainer = mainSplitContainer;
             m_mainForm = mainForm;
+            m_dinoPath = dinoPath;
             m_mainFormWindowState = m_mainForm.WindowState;
             InitializeComponent();
             ThemeColors.Apply(this);
             UpdateStrings();
             Owner = m_mainForm;
             m_mainForm.Resize += new EventHandler(OnMainFormResize);
+            FormClosing += (_, args) =>
+            {
+                if (m_deepCancellation != null && m_state != State.Finish)
+                {
+                    OnStopButtonClick(this, EventArgs.Empty);
+                    args.Cancel = true;
+                }
+            };
         }
 
         private void InitializeComponent()
@@ -176,12 +191,45 @@ namespace AntiDupl.NET.WinForms
 
         public void Execute()
         {
-            m_mainSplitContainer.ClearResults();
+            if (m_dinoPath == null)
+                m_mainSplitContainer.ClearResults();
+            using var cancellation = m_dinoPath == null ? null : new CancellationTokenSource();
+            m_deepCancellation = cancellation;
             m_state = State.Start;
-            Thread searchThread = new Thread(CoreThreadTask);
+            Thread searchThread = m_dinoPath == null ? new Thread(CoreThreadTask) : new Thread(DeepThreadTask);
             searchThread.Start();
             m_stopButton.Enabled = true;
             ShowDialog();
+        }
+
+        private void DeepThreadTask()
+        {
+            try
+            {
+                m_coreOptions.Set(m_core, m_options.onePath);
+                m_startDateTime = DateTime.Now;
+                m_state = State.Search;
+                var progress = new DeepProgressReporter(value => m_deepProgress = value);
+                m_deepResults = DeepSearchRunner.Search(m_core, m_options, m_dinoPath, progress, m_deepCancellation.Token);
+                if (m_deepCancellation.IsCancellationRequested)
+                    m_deepResults = null;
+            }
+            catch (OperationCanceledException) when (m_deepCancellation.IsCancellationRequested)
+            {
+            }
+            catch (Exception error)
+            {
+                m_deepError = error;
+            }
+            finally
+            {
+                m_state = State.Finish;
+            }
+        }
+
+        private sealed class DeepProgressReporter(Action<DeepProgress> report) : IProgress<DeepProgress>
+        {
+            public void Report(DeepProgress value) => report(value);
         }
 
         void TimerCallback(Object obj, EventArgs eventArgs)
@@ -196,7 +244,13 @@ namespace AntiDupl.NET.WinForms
                 m_mainForm.WindowState = m_mainFormWindowState;
                 m_mainForm.UpdateCaption();
                 m_mainForm.Activate();
-                m_mainSplitContainer.UpdateResults();
+                if (m_deepError != null)
+                    MessageBox.Show(m_mainForm, m_deepError.Message, Resources.Strings.Current.DeepSearch_Title,
+                        MessageBoxButtons.OK, MessageBoxIcon.Error);
+                else if (m_deepResults != null)
+                    m_mainSplitContainer.ShowDeepResults(m_deepResults);
+                else if (m_dinoPath == null)
+                    m_mainSplitContainer.UpdateResults();
             }
             else
             {
@@ -231,7 +285,21 @@ namespace AntiDupl.NET.WinForms
                         {
                             m_stopButton.Enabled = true;
                             builder.Append(s.SearchExecuterForm_Search);
-                            double progress = EstimateSearchProgress();
+                            double progress;
+                            if (m_dinoPath == null)
+                                progress = EstimateSearchProgress();
+                            else
+                            {
+                                DeepProgress status = m_deepProgress;
+                                double percent = Math.Clamp(status?.Percent ?? 0, 0, 100);
+                                progress = percent / 100;
+                                m_progressPanel.UpdateStatus(100, (int)percent, (int)percent, status?.Status ?? "DINOv2");
+                                if (m_deepCancellation.IsCancellationRequested)
+                                {
+                                    m_stopButton.Enabled = false;
+                                    builder.Append(" · ").Append(s.SearchExecuterForm_Stopped);
+                                }
+                            }
                             builder.AppendFormat(" ({0})...", ProgressUtils.GetProgressString(progress, m_startDateTime));
                         }
                         break;
@@ -277,10 +345,17 @@ namespace AntiDupl.NET.WinForms
 
         private void OnStopButtonClick(Object obj, EventArgs eventArgs)
         {
+            if (m_deepCancellation != null)
+            {
+                m_deepCancellation.Cancel();
+                m_stopButton.Enabled = false;
+                return;
+            }
             if(m_state == State.Search)
             {
                 m_core.Stop();
-                m_state = State.Stopped;
+                if (m_state != State.Finish)
+                    m_state = State.Stopped;
                 m_stopButton.Enabled = false;
             }
         }
@@ -407,12 +482,7 @@ namespace AntiDupl.NET.WinForms
         {
             if (e.KeyData == Keys.Escape)
             {
-                if (m_state == State.Search)
-                {
-                    m_core.Stop();
-                    m_state = State.Stopped;
-                    m_stopButton.Enabled = false;
-                }
+                OnStopButtonClick(sender, e);
             }
             else
             {

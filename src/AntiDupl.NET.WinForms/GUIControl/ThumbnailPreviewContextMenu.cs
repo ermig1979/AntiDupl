@@ -27,7 +27,6 @@ using System.Text;
 using System.Windows.Forms;
 using System.Diagnostics;
 using System.IO;
-using Microsoft.Win32;
 using System.ComponentModel;
 
 using AntiDupl.NET.Core;

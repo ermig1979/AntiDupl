@@ -114,6 +114,13 @@ namespace AntiDupl.NET.WinForms
         /// </summary>
         static public double[] ThresholdValues(AlgorithmComparing algorithm)
         {
+            if (algorithm == AlgorithmComparing.Dinov2)
+            {
+                var deepSteps = new double[101];
+                for (int step = 0; step < deepSteps.Length; step++)
+                    deepSteps[step] = step;
+                return deepSteps;
+            }
             if (algorithm != AlgorithmComparing.Butteraugli)
                 return CoreCompareOptions.ThresholdSteps(ThresholdMax(algorithm));
             var steps = new List<double>();
@@ -179,6 +186,9 @@ namespace AntiDupl.NET.WinForms
         private TabControl m_mainTabControl;
 
         private TabPage m_compareTabPage;
+        private TextBox m_dinoModelPath;
+        private TextBox m_lightGlueModelPath;
+        private CheckBox m_verifyLightGlue;
         private CheckBox m_checkOnEqualityCheckBox;
         private CheckBox m_transformedImageCheckBox;
         private CheckBox m_shiftedImageCheckBox;
@@ -347,7 +357,7 @@ namespace AntiDupl.NET.WinForms
             m_compareTabPage = new TabPage();
             m_mainTabControl.Controls.Add(m_compareTabPage);
 
-            TableLayoutPanel checkTableLayoutPanel = InitFactory.Layout.Create(1, 15, 5); //column, row, padding
+            TableLayoutPanel checkTableLayoutPanel = InitFactory.Layout.Create(1, 16, 5); //column, row, padding
             checkTableLayoutPanel.AutoScroll = true;
             m_compareTabPage.Controls.Add(checkTableLayoutPanel);
 
@@ -412,6 +422,51 @@ namespace AntiDupl.NET.WinForms
 
             m_skipHardlinksCheckBox = InitFactory.CheckBox.Create(OnOptionChanged);
             checkTableLayoutPanel.Controls.Add(m_skipHardlinksCheckBox, 0, 14);
+
+            if (m_core.DeepSearchSupported)
+            {
+                var settings = new GroupBox
+                {
+                    Text = "DINOv2",
+                    AutoSize = true,
+                    Dock = DockStyle.Top
+                };
+                var layout = new TableLayoutPanel { AutoSize = true, Dock = DockStyle.Top, ColumnCount = 2 };
+                layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+                layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+                settings.Controls.Add(layout);
+                m_dinoModelPath = AddModelPath(layout, 0, "DINOv2", m_options.dinov2ModelPath, DeepSearchRunner.FindDinov2Model(m_options));
+                m_lightGlueModelPath = AddModelPath(layout, 2, "SuperPoint + LightGlue", m_options.lightGlueModelPath, DeepSearchRunner.FindLightGlueModel(m_options));
+                m_verifyLightGlue = new CheckBox
+                {
+                    Text = Resources.Strings.Current.DeepSearch_Verify,
+                    AutoSize = true,
+                    Checked = m_options.deepVerifyWithLightGlue
+                };
+                m_verifyLightGlue.CheckedChanged += OnOptionChanged;
+                layout.Controls.Add(m_verifyLightGlue, 0, 4);
+                layout.SetColumnSpan(m_verifyLightGlue, 2);
+                checkTableLayoutPanel.Controls.Add(settings, 0, 15);
+            }
+        }
+
+        private TextBox AddModelPath(TableLayoutPanel layout, int row, string name, string current, string automatic)
+        {
+            var path = new TextBox { Dock = DockStyle.Fill, Text = current, PlaceholderText = automatic, AccessibleName = name };
+            var browse = new Button { Text = "…", AutoSize = true, AccessibleName = name };
+            browse.Click += (_, _) =>
+            {
+                using var picker = new OpenFileDialog { Filter = "ONNX (*.onnx)|*.onnx", CheckFileExists = true };
+                if (File.Exists(path.Text))
+                    picker.FileName = path.Text;
+                if (picker.ShowDialog(this) == DialogResult.OK)
+                    path.Text = picker.FileName;
+            };
+            path.TextChanged += OnOptionChanged;
+            layout.Controls.Add(new Label { Text = name, AutoSize = true }, 0, row);
+            layout.Controls.Add(path, 0, row + 1);
+            layout.Controls.Add(browse, 1, row + 1);
+            return path;
         }
 
         private void InitilizeDefectTabPage()
@@ -998,7 +1053,11 @@ namespace AntiDupl.NET.WinForms
                 m_inited = true;
             }
 
-            m_okButton.Enabled = !m_oldCoreOptions.Equals(m_newCoreOptions);
+            bool deepChanged = m_dinoModelPath != null &&
+                (m_dinoModelPath.Text.Trim() != m_options.dinov2ModelPath ||
+                 m_lightGlueModelPath.Text.Trim() != m_options.lightGlueModelPath ||
+                 m_verifyLightGlue.Checked != m_options.deepVerifyWithLightGlue);
+            m_okButton.Enabled = !m_oldCoreOptions.Equals(m_newCoreOptions) || deepChanged;
             m_setDefaultButton.Enabled = !m_defaultCoreOptions.Equals(m_newCoreOptions);
 
             m_transformedImageCheckBox.Enabled = m_newCoreOptions.compareOptions.checkOnEquality;
@@ -1106,6 +1165,12 @@ namespace AntiDupl.NET.WinForms
         private void OnOkButtonClick(object sender, EventArgs e)
         {
             SetOptions();
+            if (m_dinoModelPath != null)
+            {
+                m_options.dinov2ModelPath = m_dinoModelPath.Text.Trim();
+                m_options.lightGlueModelPath = m_lightGlueModelPath.Text.Trim();
+                m_options.deepVerifyWithLightGlue = m_verifyLightGlue.Checked;
+            }
             m_newCoreOptions.CopyTo(ref m_oldCoreOptions);
             m_oldCoreOptions.Validate(m_core, m_options.onePath);
             m_options.Change();

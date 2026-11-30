@@ -71,6 +71,16 @@ namespace AntiDupl.NET.WinForms
         public string imageDiffExecutableArguments = "";
         public string imageDiff2ExecutablePath = "";
         public string imageDiff2ExecutableArguments = "";
+        public string dinov2ModelPath = "";
+        public string lightGlueModelPath = "";
+        private decimal m_deepDistancePercent = 45;
+        public decimal deepDistancePercent
+        {
+            get => m_deepDistancePercent;
+            set => m_deepDistancePercent = Math.Round(Math.Clamp(value, 0m, 100m), MidpointRounding.AwayFromZero);
+        }
+        public bool useDeepSearch = false;
+        public bool deepVerifyWithLightGlue = true;
         /// <summary>Light (Classic), Dark or as Windows is set (System); applied at start-up.</summary>
         public SystemColorMode colorMode = SystemColorMode.Classic;
 

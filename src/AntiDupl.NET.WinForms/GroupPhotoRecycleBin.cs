@@ -6,24 +6,24 @@ namespace AntiDupl.NET.WinForms
 {
     internal static class GroupPhotoRecycleBin
     {
-        private const uint NoErrorUi = 0x0400;
-        private const uint WarnOnPermanentDeletion = 0x4000;
+        private const uint NoUi = 0x0614; // Silent, no confirmation, no error UI.
         private const uint RecycleOnDelete = 0x00080000;
         private const uint EarlyFailure = 0x00100000;
 
         public static bool Move(string path, IntPtr owner)
         {
+            path = Path.GetFullPath(path);
             FileAttributes attributes = File.GetAttributes(path);
             if ((attributes & FileAttributes.Directory) != 0)
                 return false;
             var operation = (IFileOperation)new FileOperation();
-            object item = null;
+            IntPtr item = IntPtr.Zero;
             try
             {
                 var shellItem = new Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE");
                 SHCreateItemFromParsingName(path, IntPtr.Zero, ref shellItem, out item);
                 operation.SetOwnerWindow(owner);
-                operation.SetOperationFlags(RecycleOnDelete | EarlyFailure | NoErrorUi | WarnOnPermanentDeletion);
+                operation.SetOperationFlags(RecycleOnDelete | EarlyFailure | NoUi);
                 operation.DeleteItem(item, IntPtr.Zero);
                 operation.PerformOperations();
                 operation.GetAnyOperationsAborted(out bool aborted);
@@ -31,15 +31,15 @@ namespace AntiDupl.NET.WinForms
             }
             finally
             {
-                if (item != null)
-                    Marshal.ReleaseComObject(item);
+                if (item != IntPtr.Zero)
+                    Marshal.Release(item);
                 Marshal.ReleaseComObject(operation);
             }
         }
 
         [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, PreserveSig = false)]
         private static extern void SHCreateItemFromParsingName(string path, IntPtr context, ref Guid iid,
-            [MarshalAs(UnmanagedType.Interface)] out object item);
+            out IntPtr item);
 
         [ComImport, Guid("3AD05575-8857-4850-9277-11B85BDB8E09")]
         private class FileOperation { }
@@ -63,7 +63,8 @@ namespace AntiDupl.NET.WinForms
             void MoveItems();
             void CopyItem();
             void CopyItems();
-            void DeleteItem([MarshalAs(UnmanagedType.Interface)] object item, IntPtr sink);
+            // This pointer must be the IShellItem interface returned by the shell.
+            void DeleteItem(IntPtr item, IntPtr sink);
             void DeleteItems();
             void NewItem();
             void PerformOperations();

@@ -40,7 +40,8 @@ namespace AntiDupl.NET.Core
             major = versions.Length > 0 ? Convert.ToInt32(versions[0]) : -1;
             minor = versions.Length > 1 ? Convert.ToInt32(versions[1]) : -1;
             release = versions.Length > 2 ? Convert.ToInt32(versions[2]) : -1;
-            revision = versions.Length > 3 ? Convert.ToInt32(versions[3]) : -1;
+            // Some libraries append their branch and Git revision after the three numbers.
+            revision = versions.Length > 3 && int.TryParse(versions[3], out int number) ? number : -1;
         }
         
         public override string ToString()

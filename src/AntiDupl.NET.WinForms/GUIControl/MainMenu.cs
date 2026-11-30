@@ -313,12 +313,26 @@ namespace AntiDupl.NET.WinForms
 
         public void StartSearchAction(object sender, EventArgs e)
         {
-            SearchExecuterForm searchExecuterForm = new SearchExecuterForm(m_core, m_options, m_coreOptions, m_mainSplitContainer, m_mainForm);
+            string dinoPath = null;
+            if (m_options.useDeepSearch && m_core.DeepSearchSupported)
+            {
+                dinoPath = DeepSearchRunner.FindDinov2Model(m_options);
+                if (!File.Exists(dinoPath))
+                {
+                    var strings = Resources.Strings.Current;
+                    MessageBox.Show(m_mainForm, strings.DeepSearch_MissingDino, strings.DeepSearch_Title,
+                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+            }
+            using var searchExecuterForm = new SearchExecuterForm(m_core, m_options, m_coreOptions, m_mainSplitContainer, m_mainForm, dinoPath);
             searchExecuterForm.Execute();
         }
 
         public void RefreshResultsAction(object sender, EventArgs e)
         {
+            if (m_mainSplitContainer.RefreshDeepResults())
+                return;
             ProgressForm progressForm = new ProgressForm(ProgressForm.Type.RefreshResults, m_core, m_options, m_coreOptions, m_mainSplitContainer);
             progressForm.Execute();
         }
@@ -331,19 +345,23 @@ namespace AntiDupl.NET.WinForms
 
         public void UndoAction(object sender, EventArgs e)
         {
+            if (m_mainSplitContainer.ShowingDeepResults)
+                return;
             ProgressForm progressForm = new ProgressForm(ProgressForm.Type.Undo, m_core, m_options, m_coreOptions, m_mainSplitContainer);
             progressForm.Execute();
         }
 
         public void RedoAction(object sender, EventArgs e)
         {
+            if (m_mainSplitContainer.ShowingDeepResults)
+                return;
             ProgressForm progressForm = new ProgressForm(ProgressForm.Type.Redo, m_core, m_options, m_coreOptions, m_mainSplitContainer);
             progressForm.Execute();
         }
 
         public void SelectAllAction(object sender, EventArgs e)
         {
-            if (m_options.resultsOptions.viewMode == ResultsOptions.ViewMode.GroupComparison)
+            if (!m_mainSplitContainer.PairListVisible)
                 return;
             m_mainSplitContainer.resultsListView.SetRowSelection(true);
             m_mainSplitContainer.resultsListView.Invalidate();
@@ -509,10 +527,11 @@ namespace AntiDupl.NET.WinForms
         {
             bool hasResults = m_core.GetResultSize() > 0;
 
-            m_edit_undoMenuItem.Enabled = m_core.CanApply(CoreDll.ActionEnableType.Undo);
-            m_edit_redoMenuItem.Enabled = m_core.CanApply(CoreDll.ActionEnableType.Redo);
+            m_edit_undoMenuItem.Enabled = !m_mainSplitContainer.ShowingDeepResults && m_core.CanApply(CoreDll.ActionEnableType.Undo);
+            m_edit_redoMenuItem.Enabled = !m_mainSplitContainer.ShowingDeepResults && m_core.CanApply(CoreDll.ActionEnableType.Redo);
             bool comparingGroups = m_options.resultsOptions.viewMode == ResultsOptions.ViewMode.GroupComparison;
-            m_edit_selectAllMenuItem.Enabled = hasResults && !comparingGroups;
+            m_edit_selectAllMenuItem.Enabled = (hasResults || m_mainSplitContainer.ShowingDeepResults) &&
+                m_mainSplitContainer.PairListVisible;
             m_view_selectColumnsMenuItem.Enabled = !comparingGroups;
         }
     }

@@ -54,10 +54,10 @@ namespace AntiDupl.NET.WinForms
         private ToolStripButton m_optionsButton;
         private ToolStripComboBox m_thresholdDifferenceComboBox;
         private ToolStripComboBox m_algorithmComparingComboBox;
-        // The algorithm list's entries in order: its index is not the enum's
-        // value, which leaves a gap where Dinov2 is.
+        // The list order is independent of the enum values. DINOv2 is optional
+        // and lives in the UI settings, separate from the native algorithm.
         private static readonly AlgorithmComparing[] ALGORITHMS =
-            { AlgorithmComparing.SquaredSum, AlgorithmComparing.SSIM, AlgorithmComparing.LocalColor, AlgorithmComparing.Butteraugli };
+            { AlgorithmComparing.SquaredSum, AlgorithmComparing.SSIM, AlgorithmComparing.LocalColor, AlgorithmComparing.Butteraugli, AlgorithmComparing.Dinov2 };
         // The algorithm the threshold list was filled for.
         private AlgorithmComparing m_thresholdAlgorithm;
         // Set while the lists are changed from code, whose selection events
@@ -129,6 +129,8 @@ namespace AntiDupl.NET.WinForms
             m_algorithmComparingComboBox.Items.Add("SSIM");
             m_algorithmComparingComboBox.Items.Add(Resources.Strings.Current.CoreOptionsForm_AlgorithmComparingLabeledComboBox_LocalColor);
             m_algorithmComparingComboBox.Items.Add(Resources.Strings.Current.CoreOptionsForm_AlgorithmComparingLabeledComboBox_Butteraugli);
+            if (m_core.DeepSearchSupported)
+                m_algorithmComparingComboBox.Items.Add("DINOv2");
             m_algorithmComparingComboBox.Size = new System.Drawing.Size(
                 CoreOptionsForm.AlgorithmListWidth(m_algorithmComparingComboBox.ComboBox), 20);
 
@@ -210,10 +212,12 @@ namespace AntiDupl.NET.WinForms
         
         private void OnSelectedResultsChanged()
         {
-            bool mistake = m_core.CanApply(CoreDll.ActionEnableType.Any);
-            bool performHint = m_core.CanApply(CoreDll.ActionEnableType.PerformHint);
-            bool duplPair = m_core.CanApply(CoreDll.ActionEnableType.DuplPair);
-            bool defect = m_core.CanApply(CoreDll.ActionEnableType.Defect);
+            bool nativeResults = !m_mainSplitContainer.ShowingDeepResults;
+            bool deepSelection = !nativeResults && m_mainSplitContainer.resultsListView.GetSelectedResultCount() > 0;
+            bool mistake = deepSelection || (nativeResults && m_core.CanApply(CoreDll.ActionEnableType.Any));
+            bool performHint = nativeResults && m_core.CanApply(CoreDll.ActionEnableType.PerformHint);
+            bool duplPair = deepSelection || (nativeResults && m_core.CanApply(CoreDll.ActionEnableType.DuplPair));
+            bool defect = nativeResults && m_core.CanApply(CoreDll.ActionEnableType.Defect);
 
             m_mistakeButton.Enabled = mistake;
             m_performHintButton.Enabled = performHint;
@@ -222,8 +226,8 @@ namespace AntiDupl.NET.WinForms
             m_deleteBothButton.Enabled = duplPair;
             m_deleteDefectButton.Enabled = defect;
 
-            m_undoButton.Enabled = m_core.CanApply(CoreDll.ActionEnableType.Undo);
-            m_redoButton.Enabled = m_core.CanApply(CoreDll.ActionEnableType.Redo);
+            m_undoButton.Enabled = !m_mainSplitContainer.ShowingDeepResults && m_core.CanApply(CoreDll.ActionEnableType.Undo);
+            m_redoButton.Enabled = !m_mainSplitContainer.ShowingDeepResults && m_core.CanApply(CoreDll.ActionEnableType.Redo);
         }
 
         /// <summary>
@@ -231,13 +235,16 @@ namespace AntiDupl.NET.WinForms
         /// </summary>
         private void OnOptionsChanged()
         {
-            m_mistakeButton.Enabled = m_coreOptions.advancedOptions.mistakeDataBase &&
+            m_mistakeButton.Enabled = !m_mainSplitContainer.ShowingDeepResults && m_coreOptions.advancedOptions.mistakeDataBase &&
                  m_core.CanApply(CoreDll.ActionEnableType.Any);
 
             // The options keep their threshold: they were set elsewhere, and
             // only a choice made in this tool bar starts from the default.
-            AlgorithmComparing algorithm = m_coreOptions.compareOptions.algorithmComparing;
-            double threshold = m_coreOptions.compareOptions.thresholdDifference;
+            bool deep = m_options.useDeepSearch && m_core.DeepSearchSupported;
+            var strings = Resources.Strings.Current;
+            m_thresholdDifferenceComboBox.ToolTipText = deep ? strings.DeepSearch_Threshold : strings.CoreOptionsForm_ThresholdDifferenceLabeledComboBox_Text;
+            AlgorithmComparing algorithm = deep ? AlgorithmComparing.Dinov2 : m_coreOptions.compareOptions.algorithmComparing;
+            double threshold = deep ? (double)m_options.deepDistancePercent : m_coreOptions.compareOptions.thresholdDifference;
             m_settingItems = true;
             m_algorithmComparingComboBox.SelectedIndex = Array.IndexOf(ALGORITHMS, algorithm);
             if (algorithm != m_thresholdAlgorithm)
@@ -256,6 +263,9 @@ namespace AntiDupl.NET.WinForms
         public void SetViewMode(ResultsOptions.ViewMode viewMode)
         {
             Items.Clear();
+            var utilityOverflow = viewMode == ResultsOptions.ViewMode.GroupComparison
+                ? ToolStripItemOverflow.AsNeeded : ToolStripItemOverflow.Never;
+            m_undoButton.Overflow = m_redoButton.Overflow = m_highlightButton.Overflow = m_helpButton.Overflow = utilityOverflow;
 
             Items.Add(m_profileOpenButton);
             Items.Add(m_profileSaveAsButton);
@@ -266,6 +276,8 @@ namespace AntiDupl.NET.WinForms
             Items.Add(m_optionsButton);
             Items.Add(m_thresholdDifferenceComboBox);
             Items.Add(m_algorithmComparingComboBox);
+            if (viewMode == ResultsOptions.ViewMode.GroupComparison)
+                Items.AddRange(m_mainSplitContainer.GroupToolbarItems);
             Items.Add(new ToolStripSeparator());
             Items.Add(m_undoButton);
             Items.Add(m_redoButton);
@@ -312,7 +324,11 @@ namespace AntiDupl.NET.WinForms
             // Clearing the list selects nothing (-1) on its way.
             if (m_settingItems || m_thresholdDifferenceComboBox.SelectedIndex < 0)
                 return;
-            m_coreOptions.compareOptions.thresholdDifference = CoreOptionsForm.SelectedThreshold(m_thresholdDifferenceComboBox.ComboBox);
+            double threshold = CoreOptionsForm.SelectedThreshold(m_thresholdDifferenceComboBox.ComboBox);
+            if (m_options.useDeepSearch && m_core.DeepSearchSupported)
+                m_options.deepDistancePercent = (decimal)threshold;
+            else
+                m_coreOptions.compareOptions.thresholdDifference = threshold;
         }
 
         private void OnAlgorithmComparingChanged(object sender, EventArgs e)
@@ -320,21 +336,17 @@ namespace AntiDupl.NET.WinForms
             if (m_settingItems || m_algorithmComparingComboBox.SelectedIndex < 0)
                 return;
             AlgorithmComparing algorithm = ALGORITHMS[m_algorithmComparingComboBox.SelectedIndex];
-            m_coreOptions.compareOptions.algorithmComparing = algorithm;
-            if (algorithm != m_thresholdAlgorithm)
+            AlgorithmComparing previous = m_coreOptions.compareOptions.algorithmComparing;
+            m_options.useDeepSearch = algorithm == AlgorithmComparing.Dinov2;
+            if (!m_options.useDeepSearch && algorithm != previous)
             {
-                // Another algorithm has its own range: the same percentage
-                // means different things to each. Each keeps the threshold
-                // last used with it, unless the user turned that off.
                 int size = m_coreOptions.compareOptions.butteraugliSize;
-                double threshold = CoreOptionsForm.SwitchThreshold(m_options, m_options.rememberThresholds,
-                    CoreOptionsForm.ThresholdScale(m_thresholdAlgorithm, size),
+                m_coreOptions.compareOptions.thresholdDifference = CoreOptionsForm.SwitchThreshold(
+                    m_options, m_options.rememberThresholds, CoreOptionsForm.ThresholdScale(previous, size),
                     m_coreOptions.compareOptions.thresholdDifference, algorithm, size);
-                m_settingItems = true;
-                FillThresholds(algorithm);
-                m_settingItems = false;
-                CoreOptionsForm.SelectThreshold(m_thresholdDifferenceComboBox.ComboBox, threshold);
+                m_coreOptions.compareOptions.algorithmComparing = algorithm;
             }
+            OnOptionsChanged();
         }
     }
 }

@@ -539,17 +539,18 @@ namespace AntiDupl.NET.WinForms
         /// </summary>
         private bool ExifEqual(CoreDll.adImageExifW imageExif1, CoreDll.adImageExifW imageExif2)
         {
-            if (imageExif1.isEmpty == imageExif2.isEmpty &&
-                imageExif1.artist.CompareTo(imageExif2.artist) == 0 &&
-                imageExif1.dateTime.CompareTo(imageExif2.dateTime) == 0 &&
-                imageExif1.equipMake.CompareTo(imageExif2.equipMake) == 0 &&
-                imageExif1.equipModel.CompareTo(imageExif2.equipModel) == 0 &&
-                imageExif1.imageDescription.CompareTo(imageExif2.imageDescription) == 0 &&
-                imageExif1.softwareUsed.CompareTo(imageExif2.softwareUsed) == 0 &&
-                imageExif1.userComment.CompareTo(imageExif2.userComment) == 0)
+            if (imageExif1.isEmpty != imageExif2.isEmpty)
+                return false;
+            if (imageExif1.isEmpty != CoreDll.FALSE)
                 return true;
 
-            return false;
+            return string.Equals(imageExif1.artist, imageExif2.artist, StringComparison.CurrentCulture) &&
+                string.Equals(imageExif1.dateTime, imageExif2.dateTime, StringComparison.CurrentCulture) &&
+                string.Equals(imageExif1.equipMake, imageExif2.equipMake, StringComparison.CurrentCulture) &&
+                string.Equals(imageExif1.equipModel, imageExif2.equipModel, StringComparison.CurrentCulture) &&
+                string.Equals(imageExif1.imageDescription, imageExif2.imageDescription, StringComparison.CurrentCulture) &&
+                string.Equals(imageExif1.softwareUsed, imageExif2.softwareUsed, StringComparison.CurrentCulture) &&
+                string.Equals(imageExif1.userComment, imageExif2.userComment, StringComparison.CurrentCulture);
         }
 
         /// <summary>The shown picture, or null.</summary>

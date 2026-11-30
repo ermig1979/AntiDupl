@@ -60,6 +60,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\AntiDupl.NET.Core\AntiDupl.NET.Core.csproj" />
+    <ProjectReference Include="..\AntiDupl.NET.Deep\AntiDupl.NET.Deep.csproj" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.8" />
   </ItemGroup>
 	
 

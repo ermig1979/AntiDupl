@@ -7,14 +7,21 @@
   <GroupComparison_Reference>Referenz</GroupComparison_Reference>
   <GroupComparison_Candidate>Vergleich</GroupComparison_Candidate>
   <GroupComparison_Mark>Für Papierkorb markieren</GroupComparison_Mark>
-  <GroupComparison_Promote>Als Referenz verwenden</GroupComparison_Promote>
+  <GroupComparison_Promote>Als Referenz auswählen</GroupComparison_Promote>
+  <GroupComparison_MarkShort>Markieren</GroupComparison_MarkShort>
   <GroupComparison_Fit>Einpassen</GroupComparison_Fit>
-  <GroupComparison_Ignore>Kein Duplikat</GroupComparison_Ignore>
   <GroupComparison_Empty>Keine Gruppen zu prüfen. Ordner hinzufügen und Suche starten.</GroupComparison_Empty>
+  <GroupComparison_ShowList>Duplikatliste einblenden</GroupComparison_ShowList>
+  <GroupComparison_List>Liste</GroupComparison_List>
+  <GroupComparison_Ignore>Kein Duplikat</GroupComparison_Ignore>
+  <GroupComparison_HideList>Duplikatliste ausblenden</GroupComparison_HideList>
+  <DeepSearch_Title>KI-Suche (DINOv2)</DeepSearch_Title>
+  <DeepSearch_Verify>Paare mit SuperPoint + LightGlue prüfen</DeepSearch_Verify>
+  <DeepSearch_Threshold>Maximaler Abstand (%). Kleinere Werte suchen strenger.</DeepSearch_Threshold>
+  <DeepSearch_MissingDino>Wähle das DINOv2-ONNX-Modell unter Suche → Optionen → Vergleichen aus.</DeepSearch_MissingDino>
   <GroupComparison_PreviewUnavailable>Vorschau nicht verfügbar</GroupComparison_PreviewUnavailable>
   <GroupComparison_Recycle>In den Papierkorb ({0})</GroupComparison_Recycle>
-  <GroupComparison_ConfirmRecycle>{0} markierte Fotos in den Windows-Papierkorb verschieben?&#10;&#10;{1}</GroupComparison_ConfirmRecycle>
-  <GroupComparison_RecycleFailed>Diese Dateien konnten nicht in den Papierkorb verschoben werden.</GroupComparison_RecycleFailed>
+  <GroupComparison_DeleteFailed>Konnte nicht gelöscht werden:</GroupComparison_DeleteFailed>
   <OkButton_Text>OK</OkButton_Text>
   <CancelButton_Text>Abbrechen</CancelButton_Text>
   <StopButton_Text>Stop</StopButton_Text>

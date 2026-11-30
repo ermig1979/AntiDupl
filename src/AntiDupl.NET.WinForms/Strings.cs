@@ -342,14 +342,21 @@ namespace AntiDupl.NET.WinForms
         public string GroupComparison_Reference = "Reference";
         public string GroupComparison_Candidate = "Comparison";
         public string GroupComparison_Mark = "Mark for recycle bin";
-        public string GroupComparison_Promote = "Set as reference";
+        public string GroupComparison_Promote = "Select as reference";
+        public string GroupComparison_MarkShort = "Mark";
         public string GroupComparison_Fit = "Fit";
+        public string GroupComparison_ShowList = "Show duplicate list";
+        public string GroupComparison_List = "List";
         public string GroupComparison_Ignore = "Not a duplicate";
+        public string GroupComparison_HideList = "Hide duplicate list";
+        public string DeepSearch_Title = "AI search (DINOv2)";
+        public string DeepSearch_Verify = "Verify pairs with SuperPoint + LightGlue";
+        public string DeepSearch_Threshold = "Maximum distance (%). Lower values are stricter.";
+        public string DeepSearch_MissingDino = "Select your DINOv2 ONNX model under Search → Options → Compare.";
         public string GroupComparison_Empty = "No groups to review. Add a folder and start a search.";
         public string GroupComparison_PreviewUnavailable = "Preview unavailable";
         public string GroupComparison_Recycle = "Recycle ({0})";
-        public string GroupComparison_ConfirmRecycle = "Move {0} marked photo(s) to the Windows Recycle Bin?\n\n{1}";
-        public string GroupComparison_RecycleFailed = "These files could not be moved to the Recycle Bin.";
+        public string GroupComparison_DeleteFailed = "Could not delete:";
 
         public string ColorModeMenuItem_Text;
         public string ColorModeMenuItem_SystemMenuItem_Text;

@@ -117,6 +117,18 @@ namespace AntiDupl.NET.WinForms
         {
             Items.Clear();
 
+            if (m_mainSplitContainer.ShowingDeepResults)
+            {
+                Items.Add(m_deleteFirstItem);
+                Items.Add(m_deleteSecondItem);
+                Items.Add(m_deleteBothItem);
+                Items.Add(new ToolStripSeparator());
+                m_mistakeItem.Enabled = true;
+                Items.Add(m_mistakeItem);
+                return;
+            }
+            OnOptionsChanged();
+
             if (m_mainSplitContainer.resultsListView.GetTotalResultCount() > 0)
             {
                 if (m_core.CanApply(CoreDll.ActionEnableType.Defect))

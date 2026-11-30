@@ -39,8 +39,7 @@ namespace AntiDupl.NET.WinForms
     /// </summary>
     public class ResultRowSetter
     {
-        private AntiDupl.NET.WinForms.Options m_options;
-        private DataGridView m_dataGridView;
+        private readonly ResultsListView m_dataGridView;
 
         private Image m_nullIcon;
 
@@ -100,9 +99,8 @@ namespace AntiDupl.NET.WinForms
         private string m_byteIdenticalToolTipText;
         private string m_pixelIdenticalToolTipText;
 
-        public ResultRowSetter(AntiDupl.NET.WinForms.Options options, DataGridView dataGridView)
+        public ResultRowSetter(ResultsListView dataGridView)
         {
-            m_options = options;
             m_dataGridView = dataGridView;
             InitializeImages();
             UpdateStrings();
@@ -256,7 +254,7 @@ namespace AntiDupl.NET.WinForms
                     break;
             } 
             
-            switch (m_options.resultsOptions.viewMode)
+            switch (m_dataGridView.PairViewMode)
             {
                 case ResultsOptions.ViewMode.VerticalPairTable:
                     SetDefectToRowVertical(cells, result);
@@ -413,7 +411,7 @@ namespace AntiDupl.NET.WinForms
                     break;
             }
 
-            switch (m_options.resultsOptions.viewMode)
+            switch (m_dataGridView.PairViewMode)
             {
                 case ResultsOptions.ViewMode.VerticalPairTable:
                     SetDuplPairToRowVertical(cells, result);

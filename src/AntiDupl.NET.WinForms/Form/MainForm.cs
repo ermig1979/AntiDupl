@@ -50,6 +50,7 @@ namespace AntiDupl.NET.WinForms
         private MainMenu m_mainMenu;
         private MainToolStrip m_mainToolStrip;
         private MainStatusStrip m_mainStatusStrip;
+        private readonly Label m_fileActionNotice = new() { Dock = DockStyle.Bottom, Height = 24, AutoEllipsis = true, Visible = false };
 
         private CommandLine m_commandLine;
 
@@ -146,6 +147,7 @@ namespace AntiDupl.NET.WinForms
             Controls.Add(m_mainSplitContainer);
             Controls.Add(m_mainToolStrip);
             Controls.Add(m_mainStatusStrip);
+            Controls.Add(m_fileActionNotice);
             Controls.Add(m_mainMenu);
 
             FormClosed += new FormClosedEventHandler(OnFormClosed);
@@ -224,6 +226,12 @@ namespace AntiDupl.NET.WinForms
                     names.Add(Path.GetFileName(path.path.TrimEnd('\\')));
                 Text += " - " + string.Join(", ", names);
             }
+        }
+
+        internal void ShowFileActionNotice(string message)
+        {
+            m_fileActionNotice.Text = message;
+            m_fileActionNotice.Visible = !string.IsNullOrEmpty(message);
         }
     }
 }
