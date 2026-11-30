@@ -337,6 +337,19 @@ namespace AntiDupl.NET.WinForms
         public string ViewModeMenuItem_VerticalPairTableMenuItem_Text;
         public string ViewModeMenuItem_HorizontalPairTableMenuItem_Text;
         public string ViewModeMenuItem_GroupedThumbnailsMenuItem_Text;
+        public string ViewModeMenuItem_GroupComparison_Text = "Compare groups";
+        public string GroupComparison_Group = "Group {0} · {1} photos";
+        public string GroupComparison_Reference = "Reference";
+        public string GroupComparison_Candidate = "Comparison";
+        public string GroupComparison_Mark = "Mark for recycle bin";
+        public string GroupComparison_Promote = "Set as reference";
+        public string GroupComparison_Fit = "Fit";
+        public string GroupComparison_Ignore = "Not a duplicate";
+        public string GroupComparison_Empty = "No groups to review. Add a folder and start a search.";
+        public string GroupComparison_PreviewUnavailable = "Preview unavailable";
+        public string GroupComparison_Recycle = "Recycle ({0})";
+        public string GroupComparison_ConfirmRecycle = "Move {0} marked photo(s) to the Windows Recycle Bin?\n\n{1}";
+        public string GroupComparison_RecycleFailed = "These files could not be moved to the Recycle Bin.";
 
         public string ColorModeMenuItem_Text;
         public string ColorModeMenuItem_SystemMenuItem_Text;

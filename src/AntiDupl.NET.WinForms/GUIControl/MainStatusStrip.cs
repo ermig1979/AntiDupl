@@ -53,7 +53,7 @@ namespace AntiDupl.NET.WinForms
         private void InitializeComponents()
         {
             SizingGrip = false;
-            Visible = m_options.mainFormOptions.statusStripView;
+            OnVisibleChanged(m_options.mainFormOptions.statusStripView);
 
             m_totalLabel = new ToolStripStatusLabel();
             ThemeColors.SetBorder(m_totalLabel);
@@ -86,6 +86,7 @@ namespace AntiDupl.NET.WinForms
             m_mainSplitContainer.OnCurrentResultChanged += new MainSplitContainer.CurrentResultChangedHandler(CurrentResultChanged);
             Resize += new EventHandler(OnResize);
             m_options.mainFormOptions.OnStatusStripVisibleChange += new Options.VisibleChangeHandler(OnVisibleChanged);
+            m_options.resultsOptions.OnViewModeChange += _ => OnVisibleChanged(m_options.mainFormOptions.statusStripView);
         }
 
         private void UpdateStrings()
@@ -134,7 +135,7 @@ namespace AntiDupl.NET.WinForms
 
         private void OnVisibleChanged(bool visible)
         {
-            Visible = visible;
+            Visible = visible && m_options.resultsOptions.viewMode != ResultsOptions.ViewMode.GroupComparison;
         }
 
         private void CurrentResultChanged()

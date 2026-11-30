@@ -51,6 +51,7 @@ namespace AntiDupl.NET.WinForms
 
         private ThumbnailGroupTable m_thumbnailGroupTable;
         private ThumbnailPreview m_thumbnailPreview;
+        private readonly GroupComparisonView m_groupComparison;
         
         bool m_setOrientationNow = false;
         bool m_atLeastOneTimeSetOrientation = false;
@@ -85,6 +86,12 @@ namespace AntiDupl.NET.WinForms
 
             //m_thumbnailGroupTable.UpdateGroups();
 
+            m_groupComparison = new GroupComparisonView(m_core, () =>
+            {
+                using var progress = new ProgressForm(ProgressForm.Type.RefreshResults, m_core, m_options, m_coreOptions, this);
+                progress.Execute();
+            });
+
             InitializeComponents();
 
             // Связываем, чтобы при вызове события OnViewModeChange вызывалась функция SetViewMode
@@ -112,6 +119,15 @@ namespace AntiDupl.NET.WinForms
         {
             Panel2.Controls.Clear();
             Panel1.Controls.Clear();
+            m_groupComparison.ReleasePreviews();
+
+            Panel2Collapsed = viewMode == ResultsOptions.ViewMode.GroupComparison;
+            if (Panel2Collapsed)
+            {
+                Panel1.Controls.Add(m_groupComparison);
+                UpdateResults();
+                return;
+            }
             if (viewMode == ResultsOptions.ViewMode.VerticalPairTable || viewMode == ResultsOptions.ViewMode.HorizontalPairTable)
             {
                 Panel2.Controls.Add(m_resultsListView);
@@ -242,6 +258,10 @@ namespace AntiDupl.NET.WinForms
                 if (m_resultsListView != null)
                     m_resultsListView.UpdateResults();
             }
+            else if (m_options.resultsOptions.viewMode == ResultsOptions.ViewMode.GroupComparison)
+            {
+                m_groupComparison.UpdateGroups();
+            }
             else
             {
                 if (m_thumbnailGroupTable != null)
@@ -253,12 +273,13 @@ namespace AntiDupl.NET.WinForms
 
         public void ClearResults()
         {
+            m_groupComparison.ClearGroups();
             if (m_options.resultsOptions.IsPairTableView())
             {
                 if (m_resultsListView != null)
                     m_resultsListView.ClearResults();
             }
-            else
+            else if (m_options.resultsOptions.viewMode == ResultsOptions.ViewMode.GroupedThumbnails)
             {
                 if (m_thumbnailGroupTable != null)
                     m_thumbnailGroupTable.ClearGroups();
@@ -266,6 +287,13 @@ namespace AntiDupl.NET.WinForms
             if (OnUpdateResults != null)
                 OnUpdateResults();
             CurrentResultChanged();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && m_groupComparison?.Parent == null)
+                m_groupComparison?.Dispose();
+            base.Dispose(disposing);
         }
 
         public void CurrentResultChanged()

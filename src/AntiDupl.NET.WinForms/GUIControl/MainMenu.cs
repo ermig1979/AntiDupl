@@ -343,6 +343,8 @@ namespace AntiDupl.NET.WinForms
 
         public void SelectAllAction(object sender, EventArgs e)
         {
+            if (m_options.resultsOptions.viewMode == ResultsOptions.ViewMode.GroupComparison)
+                return;
             m_mainSplitContainer.resultsListView.SetRowSelection(true);
             m_mainSplitContainer.resultsListView.Invalidate();
         }
@@ -509,7 +511,9 @@ namespace AntiDupl.NET.WinForms
 
             m_edit_undoMenuItem.Enabled = m_core.CanApply(CoreDll.ActionEnableType.Undo);
             m_edit_redoMenuItem.Enabled = m_core.CanApply(CoreDll.ActionEnableType.Redo);
-            m_edit_selectAllMenuItem.Enabled = hasResults;
+            bool comparingGroups = m_options.resultsOptions.viewMode == ResultsOptions.ViewMode.GroupComparison;
+            m_edit_selectAllMenuItem.Enabled = hasResults && !comparingGroups;
+            m_view_selectColumnsMenuItem.Enabled = !comparingGroups;
         }
     }
 }

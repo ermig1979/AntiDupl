@@ -45,7 +45,11 @@ namespace AntiDupl.NET.WinForms
             pBitmap[0].data = bitmapData.Scan0;
             Error error = coreLib.LoadBitmap(path, pBitmap);
             bitmap.UnlockBits(bitmapData);
-            return error == Error.Ok ? bitmap : null;
+            if (error == Error.Ok)
+                return bitmap;
+
+            bitmap.Dispose();
+            return null;
         }
 
         public static Bitmap LoadBitmap(CoreLib coreLib, Size size, string path)

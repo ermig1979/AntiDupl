@@ -35,7 +35,7 @@ namespace AntiDupl.NET.WinForms
 
         private ToolStripMenuItem m_verticalPairTableMenuItem;
         private ToolStripMenuItem m_horizontalPairTableMenuItem;
-        private ToolStripMenuItem m_groupedThumbnailsMenuItem;
+        private ToolStripMenuItem m_groupComparisonMenuItem;
 
         private Image m_trueIcon;
         private Image m_falseIcon;
@@ -57,14 +57,12 @@ namespace AntiDupl.NET.WinForms
 
             m_verticalPairTableMenuItem = InitFactory.MenuItem.Create(null, ResultsOptions.ViewMode.VerticalPairTable, OnClick);
             m_horizontalPairTableMenuItem = InitFactory.MenuItem.Create(null, ResultsOptions.ViewMode.HorizontalPairTable, OnClick);
-            m_groupedThumbnailsMenuItem = InitFactory.MenuItem.Create(null, ResultsOptions.ViewMode.GroupedThumbnails, OnClick);
-
-            //m_groupedThumbnailsMenuItem.Enabled = false;
+            m_groupComparisonMenuItem = InitFactory.MenuItem.Create(null, ResultsOptions.ViewMode.GroupComparison, OnClick);
 
             DropDownItems.Add(m_verticalPairTableMenuItem);
             DropDownItems.Add(m_horizontalPairTableMenuItem);
-            //DropDownItems.Add(new ToolStripSeparator());
-            //DropDownItems.Add(m_groupedThumbnailsMenuItem);
+            DropDownItems.Add(new ToolStripSeparator());
+            DropDownItems.Add(m_groupComparisonMenuItem);
         }
 
         private void OnClick(object sender, EventArgs e)
@@ -80,14 +78,14 @@ namespace AntiDupl.NET.WinForms
             Text = s.ViewModeMenuItem_Text;
             m_verticalPairTableMenuItem.Text = s.ViewModeMenuItem_VerticalPairTableMenuItem_Text;
             m_horizontalPairTableMenuItem.Text = s.ViewModeMenuItem_HorizontalPairTableMenuItem_Text;
-            m_groupedThumbnailsMenuItem.Text = s.ViewModeMenuItem_GroupedThumbnailsMenuItem_Text;
+            m_groupComparisonMenuItem.Text = s.ViewModeMenuItem_GroupComparison_Text;
         }
 
         void UpdateIcons(ResultsOptions.ViewMode viewMode)
         {
             m_verticalPairTableMenuItem.Image = (viewMode == ResultsOptions.ViewMode.VerticalPairTable ? m_trueIcon : m_falseIcon);
             m_horizontalPairTableMenuItem.Image = (viewMode == ResultsOptions.ViewMode.HorizontalPairTable ? m_trueIcon : m_falseIcon);
-            m_groupedThumbnailsMenuItem.Image = (viewMode == ResultsOptions.ViewMode.GroupedThumbnails ? m_trueIcon : m_falseIcon);
+            m_groupComparisonMenuItem.Image = (viewMode == ResultsOptions.ViewMode.GroupComparison ? m_trueIcon : m_falseIcon);
         }
     }
 }

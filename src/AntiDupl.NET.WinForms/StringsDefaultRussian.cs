@@ -33,6 +33,20 @@ namespace AntiDupl.NET.WinForms
         {
             s.Name = "Russian";
             s.OriginalLanguageName = "Русский";
+
+            s.ViewModeMenuItem_GroupComparison_Text = "Сравнение групп";
+            s.GroupComparison_Group = "Группа {0} · фото: {1}";
+            s.GroupComparison_Reference = "Образец";
+            s.GroupComparison_Candidate = "Сравнение";
+            s.GroupComparison_Mark = "Отметить для удаления в корзину";
+            s.GroupComparison_Promote = "Сделать образцом";
+            s.GroupComparison_Fit = "Вписать";
+            s.GroupComparison_Ignore = "Не дубликаты";
+            s.GroupComparison_Empty = "Нет групп для проверки. Добавьте папку и начните поиск.";
+            s.GroupComparison_PreviewUnavailable = "Предпросмотр недоступен";
+            s.GroupComparison_Recycle = "В корзину ({0})";
+            s.GroupComparison_ConfirmRecycle = "Переместить отмеченные фото ({0}) в корзину Windows?\n\n{1}";
+            s.GroupComparison_RecycleFailed = "Не удалось переместить в корзину следующие файлы.";
             
             s.OkButton_Text = "OK";
             s.CancelButton_Text = "Отмена";

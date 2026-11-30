@@ -2,6 +2,19 @@
 <Strings xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
   <Name>German</Name>
   <OriginalLanguageName>Deutsch</OriginalLanguageName>
+  <ViewModeMenuItem_GroupComparison_Text>Gruppenvergleich</ViewModeMenuItem_GroupComparison_Text>
+  <GroupComparison_Group>Gruppe {0} · {1} Fotos</GroupComparison_Group>
+  <GroupComparison_Reference>Referenz</GroupComparison_Reference>
+  <GroupComparison_Candidate>Vergleich</GroupComparison_Candidate>
+  <GroupComparison_Mark>Für Papierkorb markieren</GroupComparison_Mark>
+  <GroupComparison_Promote>Als Referenz verwenden</GroupComparison_Promote>
+  <GroupComparison_Fit>Einpassen</GroupComparison_Fit>
+  <GroupComparison_Ignore>Kein Duplikat</GroupComparison_Ignore>
+  <GroupComparison_Empty>Keine Gruppen zu prüfen. Ordner hinzufügen und Suche starten.</GroupComparison_Empty>
+  <GroupComparison_PreviewUnavailable>Vorschau nicht verfügbar</GroupComparison_PreviewUnavailable>
+  <GroupComparison_Recycle>In den Papierkorb ({0})</GroupComparison_Recycle>
+  <GroupComparison_ConfirmRecycle>{0} markierte Fotos in den Windows-Papierkorb verschieben?&#10;&#10;{1}</GroupComparison_ConfirmRecycle>
+  <GroupComparison_RecycleFailed>Diese Dateien konnten nicht in den Papierkorb verschoben werden.</GroupComparison_RecycleFailed>
   <OkButton_Text>OK</OkButton_Text>
   <CancelButton_Text>Abbrechen</CancelButton_Text>
   <StopButton_Text>Stop</StopButton_Text>

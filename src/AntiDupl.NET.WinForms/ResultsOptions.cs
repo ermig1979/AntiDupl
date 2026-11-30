@@ -44,12 +44,13 @@ namespace AntiDupl.NET.WinForms
         {
             VerticalPairTable,
             HorizontalPairTable,
-            GroupedThumbnails
+            GroupedThumbnails,
+            GroupComparison
         }
 
         public delegate void ViewModeChangeHandler(ViewMode viewMode);
         public event ViewModeChangeHandler OnViewModeChange;
-        private ViewMode m_viewMode = ViewMode.VerticalPairTable;
+        private ViewMode m_viewMode = ViewMode.GroupComparison;
         public ViewMode viewMode
         {
             get
@@ -463,7 +464,7 @@ namespace AntiDupl.NET.WinForms
 
             thumbnailSizeMax = new System.Drawing.Size(DEFAULT_THUMBNAIL_WIDTH_MAX, DEFAULT_THUMBNAIL_HEIGHT_MAX);
 
-            m_viewMode = ViewMode.VerticalPairTable;
+            m_viewMode = ViewMode.GroupComparison;
 
             SetDefaultVerticalColumns();
             SetDefaultHorizontalColumns();
