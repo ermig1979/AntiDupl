@@ -249,9 +249,11 @@ namespace ad
 
     // Whether pOpaque could be pAlpha with its transparency filled in with
     // one colour, and which (B, G, R): where pAlpha is transparent, pOpaque
-    // is nearly one colour, and where pAlpha is opaque it doesn't show that
-    // colour, or a picture whose visible part has the colour of the fill
-    // (white lines filled with white) would pair with an empty page. The
+    // is nearly one colour, and where pAlpha is opaque neither image shows
+    // that colour: a picture whose visible part has the colour of the fill
+    // (white lines filled with white) would pair with an empty page, and an
+    // opaque image that is that one colour there too (a plain square) shows
+    // nothing of pAlpha's content, so nothing says it is a copy of it. The
     // colour thumbnails over white and black give each pixel's coverage:
     // over white minus over black is 255 times the uncovered share.
     bool TImageComparer::UniformFill(TImageDataPtr pAlpha, TImageDataPtr pAlphaBlack, TImageDataPtr pOpaque, TUInt8 *bgr)
@@ -301,19 +303,23 @@ namespace ad
                 return false;
             bgr[c] = TUInt8(mean + 0.5);
         }
-        double contrast = 0;
+        double contrast = 0, opaqueContrast = 0;
         for(size_t p = 0; p < pixels; ++p)
         {
             const int uncovered = int(w[3*p]) + w[3*p + 1] + w[3*p + 2] - b[3*p] - b[3*p + 1] - b[3*p + 2];
             if(uncovered <= 3*0xFF*UNIFORM_FILL_COVERAGE_PERCENT/100)
             {
-                int most = 0;
+                int most = 0, opaqueMost = 0;
                 for(int c = 0; c < 3; ++c)
+                {
                     most = std::max(most, abs(int(w[3*p + c]) - bgr[c]));
+                    opaqueMost = std::max(opaqueMost, abs(int(o[3*p + c]) - bgr[c]));
+                }
                 contrast += most;
+                opaqueContrast += opaqueMost;
             }
         }
-        return contrast/solid >= UNIFORM_FILL_CONTRAST_MIN;
+        return contrast/solid >= UNIFORM_FILL_CONTRAST_MIN && opaqueContrast/solid >= UNIFORM_FILL_CONTRAST_MIN;
     }
 
     // The info a comparer reads of an image (type, size, ratio, path, CRC).
