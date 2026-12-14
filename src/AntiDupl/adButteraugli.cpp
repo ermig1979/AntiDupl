@@ -317,8 +317,9 @@ namespace ad
     // the difference map. Two images of one working size have no reference
     // by size, and Butteraugli hides a difference where the reference has
     // detail, so its two directions give two scores: the higher is taken.
-    // With one direction, picked by the files' checksums, a pair's score
-    // was a matter of chance, and an edited picture could get the lower one.
+    // One direction alone would have to be picked by something that says
+    // nothing about the pictures, such as the order of the files, and an
+    // edited picture could get the lower of its two scores.
     double TButteraugliStore::Compute(const TView & first, const TView & second, adTransformType transform) const
     {
         TView turned;
