@@ -21,6 +21,11 @@
 * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 * SOFTWARE.
 */
+#include <vector>
+
+#define XXH_INLINE_ALL
+#include <xxhash.h>
+
 #include "adOptions.h"
 #include "adFileUtils.h"
 #include "adImage.h"
@@ -61,9 +66,90 @@ namespace ad
     };
     //-------------------------------------------------------------------------
 
+    TFramesHash::TFramesHash()
+        :m_state(XXH3_createState()),
+        m_empty(true)
+    {
+        if(m_state)
+            XXH3_64bits_reset((XXH3_state_t*)m_state);
+    }
+
+    TFramesHash::~TFramesHash()
+    {
+        if(m_state)
+            XXH3_freeState((XXH3_state_t*)m_state);
+    }
+
+    bool TFramesHash::AddPixels(const TView & view, bool hideUnseen)
+    {
+        if(m_state == NULL || (view.format != TView::Bgra32 && view.format != TView::Rgba32 && view.format != TView::Rgb24))
+            return false;
+        XXH3_state_t * state = (XXH3_state_t*)m_state;
+        const size_t rowSize = view.width * 4;
+        std::vector<TUInt8> row(rowSize);
+        for(size_t y = 0; y < view.height; ++y)
+        {
+            const TUInt8 * src = view.data + y * view.stride;
+            if(view.format == TView::Bgra32 && !hideUnseen)
+            {
+                XXH3_64bits_update(state, src, rowSize);
+                continue;
+            }
+            if(view.format == TView::Bgra32)
+                memcpy(row.data(), src, rowSize);
+            else if(view.format == TView::Rgba32)
+                SimdBgraToRgba(src, view.width, 1, view.stride, row.data(), rowSize); // swaps red and blue
+            else
+                SimdRgbToBgra(src, view.width, 1, view.stride, row.data(), rowSize, 0xFF);
+            if(hideUnseen)
+            {
+                for(size_t x = 0; x < rowSize; x += 4)
+                {
+                    if(row[x + 3] == 0)
+                        row[x] = row[x + 1] = row[x + 2] = 0;
+                }
+            }
+            XXH3_64bits_update(state, row.data(), rowSize);
+        }
+        m_empty = false;
+        return true;
+    }
+
+    void TFramesHash::AddFrame(const TView & view)
+    {
+        AddValue(view.width);
+        AddValue(view.height);
+        AddPixels(view, true);
+    }
+
+    void TFramesHash::AddBytes(const void * data, size_t size)
+    {
+        if(m_state)
+        {
+            XXH3_64bits_update((XXH3_state_t*)m_state, data, size);
+            m_empty = false;
+        }
+    }
+
+    void TFramesHash::AddValue(uint64_t value)
+    {
+        AddBytes(&value, sizeof(value));
+    }
+
+    uint64_t TFramesHash::Get() const
+    {
+        if(m_state == NULL || m_empty)
+            return 0;
+        const uint64_t hash = XXH3_64bits_digest((const XXH3_state_t*)m_state);
+        return hash == 0 ? 1 : hash;
+    }
+
+    //-------------------------------------------------------------------------
+
     TImage::TImage()
         :m_pView(NULL),
-        m_format(None)
+        m_format(None),
+        m_otherFramesHash(0)
     {
     }
 
