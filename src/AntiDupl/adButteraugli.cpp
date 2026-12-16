@@ -314,7 +314,12 @@ namespace ad
     // Ignore frame width leaves: compared without the frame, not only
     // scored without it, since Butteraugli's wide filters carry a change in
     // the frame well into the picture. The score is the largest value of
-    // the difference map.
+    // the difference map. Two images of one working size have no reference
+    // by size, and Butteraugli hides a difference where the reference has
+    // detail, so its two directions give two scores: the higher is taken.
+    // One direction alone would have to be picked by something that says
+    // nothing about the pictures, such as the order of the files, and an
+    // edited picture could get the lower of its two scores.
     double TButteraugliStore::Compute(const TView & first, const TView & second, adTransformType transform) const
     {
         TView turned;
@@ -350,7 +355,14 @@ namespace ad
         jxl::ImageF diffmap;
         if (!Diffmap(a, b, diffmap))
             return -1;
-        return jxl::ButteraugliScoreFromDiffmap(diffmap);
+        double score = jxl::ButteraugliScoreFromDiffmap(diffmap);
+        if (pReference == &reference)
+        {
+            if (!Diffmap(b, a, diffmap))
+                return -1;
+            score = std::max(score, double(jxl::ButteraugliScoreFromDiffmap(diffmap)));
+        }
+        return score;
     }
 
     void TButteraugliStore::Load()

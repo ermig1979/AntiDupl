@@ -128,7 +128,7 @@ namespace ad
     const size_t BUTTERAUGLI_IMAGE_CACHE_BYTES = size_t(512) << 20;
     // Part of the stored scores' key: a change to how a score is computed
     // (the working images, the metric) makes the stored ones stale.
-    const TUInt32 BUTTERAUGLI_SCORE_VERSION = 2;
+    const TUInt32 BUTTERAUGLI_SCORE_VERSION = 3;
     // Transparency shown: when could an opaque image be a copy of one with
     // transparency, its transparent area filled with one colour
     // (TImageComparer::UniformFill). Pixels of the colour thumbnail count as
