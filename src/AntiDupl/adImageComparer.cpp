@@ -1117,7 +1117,7 @@ namespace ad
         return true;
     }
 
-    bool TImageComparer_LocalColor::Comparable(TImageDataPtr pFirst, TImageDataPtr pSecond) const
+    bool TImageComparer_LocalColor::Comparable(TImageDataPtr pFirst, TImageDataPtr pSecond, bool ratio) const
     {
         if(m_pOptions->compare.typeControl == TRUE &&
             pFirst->type != pSecond->type)
@@ -1128,7 +1128,7 @@ namespace ad
             pFirst->width != pSecond->width))
             return false;
 
-        if(m_pOptions->compare.ratioControl == TRUE)
+        if(ratio && m_pOptions->compare.ratioControl == TRUE)
         {
             if(Simd::Square(pFirst->ratio - pSecond->ratio) > Simd::Square(RATIO_THRESHOLD_DIFFERENCE))
                 return false;
@@ -1272,7 +1272,7 @@ namespace ad
     {
         // Compare, on whichever thread owns the other image, judges the
         // pairs local colour lets through.
-        if(!Comparable(pFirst, pSecond) || LocalColorDifference(pFirst, pSecond) >= 0)
+        if(!Comparable(pFirst, pSecond, false) || LocalColorDifference(pFirst, pSecond) >= 0)
             return false;
 
         const double score = m_pStore->AlignedScore(pFirst, pSecond);
