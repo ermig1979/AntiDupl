@@ -241,6 +241,7 @@ namespace AntiDupl.NET.WinForms
         public string ResultsListView_Defect_Column_Text;
         public string ResultsListView_Transform_Column_Text;
         public string ResultsListView_Hint_Column_Text;
+        public string ResultsListView_ColumnWidth_Text;
 
         public string ResultsListView_FileName_Column_Text;
         public string ResultsListView_FileDirectory_Column_Text;
