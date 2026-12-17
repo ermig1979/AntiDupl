@@ -124,7 +124,7 @@ namespace AntiDupl.NET.WinForms
             s.CoreOptionsForm_CompareThreadCountLabeledComboBox_Description_0 = "Auto";
             s.CoreOptionsForm_CollectThreadCountLabeledComboBox_Text = "Load thread count";
             s.CoreOptionsForm_CollectThreadCountLabeledComboBox_Description_0 = "Auto";
-            s.CoreOptionsForm_ReducedImageSizeLabeledComboBox_Text = "Normalized image size";
+            s.CoreOptionsForm_ReducedImageSizeLabeledComboBox_Text = "Normalized image size (Mean square, SSIM)";
             s.CoreOptionsForm_UndoQueueSizeLabeledIntegerEdit_Text = "Queue size of undo";
             s.CoreOptionsForm_ResultCountMaxLabeledIntegerEdit_Text = "Maximal count of results";
             s.CoreOptionsForm_IgnoreFrameWidthLabeledComboBox_Text = "Width of ignored frame of image";
