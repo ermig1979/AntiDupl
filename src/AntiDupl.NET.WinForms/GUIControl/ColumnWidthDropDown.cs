@@ -66,11 +66,13 @@ namespace AntiDupl.NET.WinForms
             label.Margin = new Padding(3, 0, 3, 0);
             panel.Controls.Add(label, 0, 0);
 
-            m_numericUpDown = new NumericUpDown();
+            m_numericUpDown = new PixelUpDown();
             m_numericUpDown.Minimum = Math.Max(1, column.MinimumWidth);
             m_numericUpDown.Maximum = WIDTH_MAX;
             m_numericUpDown.Value = Math.Max(m_numericUpDown.Minimum, Math.Min(WIDTH_MAX, column.Width));
-            m_numericUpDown.Width = TextRenderer.MeasureText("000000", m_numericUpDown.Font).Width + 24;
+            // Four digits of text, plus the arrows and the border.
+            m_numericUpDown.Width = TextRenderer.MeasureText("0000", m_numericUpDown.Font).Width +
+                SystemInformation.VerticalScrollBarWidth + 2 * SystemInformation.Border3DSize.Width;
             m_numericUpDown.Margin = new Padding(0, 1, 1, 1);
             m_numericUpDown.ValueChanged += new EventHandler(OnValueChanged);
             // NumericUpDown takes a typed number only on Enter or on losing
@@ -131,6 +133,30 @@ namespace AntiDupl.NET.WinForms
         {
             if (!m_cancelled && width >= m_numericUpDown.Minimum && width <= WIDTH_MAX && width != m_column.Width)
                 m_column.Width = width;
+        }
+
+        /// <summary>
+        /// One pixel per notch of the wheel: NumericUpDown steps by the
+        /// system's lines per notch (three by default), too coarse to set
+        /// a width by eye.
+        /// </summary>
+        private class PixelUpDown : NumericUpDown
+        {
+            private const int WHEEL_DELTA = 120;
+            private int m_wheelDelta = 0;
+
+            protected override void OnMouseWheel(MouseEventArgs e)
+            {
+                HandledMouseEventArgs handled = e as HandledMouseEventArgs;
+                if (handled != null)
+                    handled.Handled = true;
+                // A fine-grained wheel sends fractions of a notch.
+                m_wheelDelta += e.Delta;
+                for (; m_wheelDelta >= WHEEL_DELTA; m_wheelDelta -= WHEEL_DELTA)
+                    UpButton();
+                for (; m_wheelDelta <= -WHEEL_DELTA; m_wheelDelta += WHEEL_DELTA)
+                    DownButton();
+            }
         }
     }
 }

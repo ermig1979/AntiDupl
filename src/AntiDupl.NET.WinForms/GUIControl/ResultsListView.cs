@@ -119,7 +119,9 @@ namespace AntiDupl.NET.WinForms
         private int m_sizingStartWidth;
         private bool m_wheelWithShift;
         private bool m_sizingCursorShown;
-        private const int SIZING_ZONE = 4;
+        // DataGridView's own ColumnSizingHotZone, so that every drag it would
+        // take as a resize is taken here first.
+        private const int SIZING_ZONE = 6;
 
         /// <summary>
         /// Returns the lower value of the first and last drag-selected row indices.
@@ -667,15 +669,14 @@ namespace AntiDupl.NET.WinForms
 
         /// <summary>
         /// The column whose edge the mouse is on in the header, or -1: within
-        /// SIZING_ZONE pixels, or anywhere the base class shows its sizing
-        /// cursor, so that every drag it would take is taken here first (the
-        /// cursor is the only sign of its own zone it gives).
+        /// SIZING_ZONE pixels of it. Not read from the cursor: once set here,
+        /// the sizing cursor would count every point as an edge and stay.
         /// </summary>
         private int ColumnAtSizingEdge(Point point)
         {
             if (!AllowUserToResizeColumns || !ColumnHeadersVisible || point.Y < 0 || point.Y >= ColumnHeadersHeight)
                 return -1;
-            int zone = Cursor == Cursors.SizeWE ? int.MaxValue : SIZING_ZONE;
+            const int zone = SIZING_ZONE;
             int found = -1, nearest = int.MaxValue;
             for (DataGridViewColumn column = Columns.GetFirstColumn(DataGridViewElementStates.Visible);
                 column != null; column = Columns.GetNextColumn(column, DataGridViewElementStates.Visible, DataGridViewElementStates.None))
