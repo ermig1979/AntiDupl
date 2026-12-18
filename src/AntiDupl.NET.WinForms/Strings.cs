@@ -186,6 +186,7 @@ namespace AntiDupl.NET.WinForms
         public string SearchExecuterForm_Result;
         public string SearchExecuterForm_Search;
         public string SearchExecuterForm_Stopped;
+        public string SearchExecuterForm_ResultLimitMessage;
         public string SearchExecuterForm_MinimizeToTaskbarButton_Text;
         public string SearchExecuterForm_MinimizeToSystrayButton_Text;
 

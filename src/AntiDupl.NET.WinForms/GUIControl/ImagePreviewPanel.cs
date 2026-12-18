@@ -578,24 +578,22 @@ namespace AntiDupl.NET.WinForms
         /// </summary>
         public static ComparableBitmap[] GetImageFragments(Bitmap bitmap, ResultsOptions options)
         {
-            int amountOfFragments = options.AmountOfFragmentsOnX * options.AmountOfFragmentsOnY;
-            ComparableBitmap[] fragments = new ComparableBitmap[amountOfFragments];
-            int widthOfFragment = bitmap.Width / options.AmountOfFragmentsOnX;
-            int heightOfFragment = bitmap.Height / options.AmountOfFragmentsOnX;
-
-            for (int i = 0, x = 0, y = 0; i < amountOfFragments; i++)
+            // At least one part each way, at least a pixel each: a settings
+            // file may hold 0 or more parts than pixels.
+            int columns = Math.Max(1, Math.Min(options.AmountOfFragmentsOnX, bitmap.Width));
+            int rows = Math.Max(1, Math.Min(options.AmountOfFragmentsOnY, bitmap.Height));
+            ComparableBitmap[] fragments = new ComparableBitmap[columns * rows];
+            // Edges spread the remainder, so the parts cover the picture
+            // exactly, row by row, and differ by a pixel at most.
+            for (int row = 0, i = 0; row < rows; row++)
             {
-                Rectangle rectangle = new Rectangle(x, y, widthOfFragment, heightOfFragment);
-                fragments[i] = new ComparableBitmap(bitmap, rectangle);
-
-                x += widthOfFragment;
-                if (x >= bitmap.Width)
+                int top = row * bitmap.Height / rows, bottom = (row + 1) * bitmap.Height / rows;
+                for (int column = 0; column < columns; column++, i++)
                 {
-                    x = 0;
-                    y = y + heightOfFragment;
+                    int left = column * bitmap.Width / columns, right = (column + 1) * bitmap.Width / columns;
+                    fragments[i] = new ComparableBitmap(bitmap, new Rectangle(left, top, right - left, bottom - top));
                 }
             }
-
             return fragments;
         }
 

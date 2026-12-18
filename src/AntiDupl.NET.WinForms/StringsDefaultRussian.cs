@@ -183,6 +183,7 @@ namespace AntiDupl.NET.WinForms
             s.SearchExecuterForm_Result = "Обработка результатов";
             s.SearchExecuterForm_Search = "Поиск";
             s.SearchExecuterForm_Stopped = "Остановка поиска";
+            s.SearchExecuterForm_ResultLimitMessage = "Поиск остановился на {0} результатах, пределе из {1} > {2} > {3}, поэтому мог пропустить другие дубликаты. Чтобы найти их, увеличьте предел и повторите поиск.";
             s.SearchExecuterForm_MinimizeToTaskbarButton_Text = "Свернуть";
             s.SearchExecuterForm_MinimizeToSystrayButton_Text = "Фоновый режим";
 

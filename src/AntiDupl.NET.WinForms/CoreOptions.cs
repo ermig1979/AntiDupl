@@ -234,6 +234,22 @@ namespace AntiDupl.NET.WinForms
             return clone;
         }
 
+        // Without this overload, Equals(searchPath, ...) below binds to
+        // object.Equals and compares the arrays by reference: a copy of the
+        // options never equals the original, so OK and Set default can
+        // always be pressed.
+        public static bool Equals(CorePathWithSubFolder[] path1, CorePathWithSubFolder[] path2)
+        {
+            if (path1 == null || path2 == null)
+                return path1 == path2;
+            if (path1.Length != path2.Length)
+                return false;
+            for (int i = 0; i < path1.Length; ++i)
+                if (!path1[i].Equals(path2[i]))
+                    return false;
+            return true;
+        }
+
         public static bool Equals(string[] path1, string[] path2)
         {
             if (path1.Length != path2.Length)
