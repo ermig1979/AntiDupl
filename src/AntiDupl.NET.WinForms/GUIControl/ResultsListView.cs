@@ -111,6 +111,17 @@ namespace AntiDupl.NET.WinForms
 
         ContextMenuStrip m_contextMenuStrip;
         ResultRowSetter m_resultRowSetter;
+        private ColumnWidthDropDown m_columnWidthDropDown;
+        private ToolTipWheelFilter m_toolTipWheelFilter;
+        // The column being resized by the mouse, or -1, and where the drag began.
+        private int m_sizingColumn = -1;
+        private int m_sizingStartX;
+        private int m_sizingStartWidth;
+        private bool m_wheelWithShift;
+        private bool m_sizingCursorShown;
+        // DataGridView's own ColumnSizingHotZone, so that every drag it would
+        // take as a resize is taken here first.
+        private const int SIZING_ZONE = 6;
 
         /// <summary>
         /// Returns the lower value of the first and last drag-selected row indices.
@@ -471,6 +482,13 @@ namespace AntiDupl.NET.WinForms
         protected override void OnColumnHeaderMouseClick(DataGridViewCellMouseEventArgs e)
         {
             DataGridViewColumn dataGridViewColumn = Columns[e.ColumnIndex];
+            if (e.Button == MouseButtons.Right)
+            {
+                ShowColumnWidthDropDown(dataGridViewColumn);
+                return;
+            }
+            if (e.Button != MouseButtons.Left)
+                return;
 
             CoreDll.SortType sortType = CoreDll.SortType.ByType;
             if (m_options.resultsOptions.viewMode == ResultsOptions.ViewMode.VerticalPairTable)
@@ -639,6 +657,198 @@ namespace AntiDupl.NET.WinForms
             {
                 m_options.resultsOptions.columnOptionsHorizontal[e.Column.Index].width = Columns[e.Column.Index].Width;
             }
+        }
+
+        private void ShowColumnWidthDropDown(DataGridViewColumn column)
+        {
+            if (m_columnWidthDropDown != null)
+                m_columnWidthDropDown.Dispose();
+            m_columnWidthDropDown = new ColumnWidthDropDown(column);
+            m_columnWidthDropDown.Show(Cursor.Position);
+        }
+
+        /// <summary>
+        /// The column whose edge the mouse is on in the header, or -1: within
+        /// SIZING_ZONE pixels of it. Not read from the cursor: once set here,
+        /// the sizing cursor would count every point as an edge and stay.
+        /// </summary>
+        private int ColumnAtSizingEdge(Point point)
+        {
+            if (!AllowUserToResizeColumns || !ColumnHeadersVisible || point.Y < 0 || point.Y >= ColumnHeadersHeight)
+                return -1;
+            const int zone = SIZING_ZONE;
+            int found = -1, nearest = int.MaxValue;
+            for (DataGridViewColumn column = Columns.GetFirstColumn(DataGridViewElementStates.Visible);
+                column != null; column = Columns.GetNextColumn(column, DataGridViewElementStates.Visible, DataGridViewElementStates.None))
+            {
+                if (column.Resizable == DataGridViewTriState.False)
+                    continue;
+                Rectangle rectangle = GetColumnDisplayRectangle(column.Index, false);
+                if (rectangle.Width == 0)
+                    continue;
+                int edge = RightToLeft == RightToLeft.Yes ? rectangle.Left : rectangle.Right;
+                int distance = Math.Abs(point.X - edge);
+                if (distance <= zone && distance < nearest)
+                {
+                    nearest = distance;
+                    found = column.Index;
+                }
+            }
+            return found;
+        }
+
+        // The base class resizes a column only when the button is released,
+        // drawing a line meanwhile; here the column follows the mouse.
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left && e.Clicks == 1)
+            {
+                int column = ColumnAtSizingEdge(e.Location);
+                if (column >= 0)
+                {
+                    m_sizingColumn = column;
+                    m_sizingStartX = e.X;
+                    m_sizingStartWidth = Columns[column].Width;
+                    Capture = true;
+                    return;
+                }
+            }
+            base.OnMouseDown(e);
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            if (m_sizingColumn >= 0)
+            {
+                DataGridViewColumn column = Columns[m_sizingColumn];
+                int moved = RightToLeft == RightToLeft.Yes ? m_sizingStartX - e.X : e.X - m_sizingStartX;
+                column.Width = Math.Max(column.MinimumWidth, m_sizingStartWidth + moved);
+                Cursor = Cursors.SizeWE;
+                return;
+            }
+            base.OnMouseMove(e);
+            if (e.Button == MouseButtons.None)
+            {
+                bool onEdge = ColumnAtSizingEdge(e.Location) >= 0;
+                if (onEdge)
+                    Cursor = Cursors.SizeWE;
+                else if (m_sizingCursorShown)
+                    Cursor = Cursors.Default;
+                m_sizingCursorShown = onEdge;
+            }
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            if (m_sizingColumn >= 0)
+            {
+                m_sizingColumn = -1;
+                Capture = false;
+                return;
+            }
+            base.OnMouseUp(e);
+        }
+
+        protected override void OnMouseCaptureChanged(EventArgs e)
+        {
+            m_sizingColumn = -1;
+            base.OnMouseCaptureChanged(e);
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            const int WM_MOUSEWHEEL = 0x020A, MK_SHIFT = 0x0004;
+            if (m.Msg == WM_MOUSEWHEEL)
+                m_wheelWithShift = (m.WParam.ToInt64() & MK_SHIFT) != 0;
+            base.WndProc(ref m);
+        }
+
+        // Shift with the wheel scrolls the list sideways, as in most lists.
+        // The keys come with the wheel's message, as they were when it turned.
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            if (m_wheelWithShift && HorizontalScrollBar.Visible)
+            {
+                int step = Font.Height * SystemInformation.MouseWheelScrollLines;
+                int offset = HorizontalScrollingOffset - e.Delta * step / SystemInformation.MouseWheelScrollDelta;
+                int maximum = HorizontalScrollBar.Maximum - HorizontalScrollBar.LargeChange + 1;
+                HorizontalScrollingOffset = Math.Max(0, Math.Min(maximum, offset));
+                if (e is HandledMouseEventArgs handled)
+                    handled.Handled = true;
+                return;
+            }
+            base.OnMouseWheel(e);
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            if (m_toolTipWheelFilter == null)
+            {
+                m_toolTipWheelFilter = new ToolTipWheelFilter(this);
+                Application.AddMessageFilter(m_toolTipWheelFilter);
+            }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                if (m_toolTipWheelFilter != null)
+                {
+                    Application.RemoveMessageFilter(m_toolTipWheelFilter);
+                    m_toolTipWheelFilter = null;
+                }
+                if (m_columnWidthDropDown != null)
+                {
+                    m_columnWidthDropDown.Dispose();
+                    m_columnWidthDropDown = null;
+                }
+            }
+            base.Dispose(disposing);
+        }
+
+        /// <summary>
+        /// Windows sends the wheel to the window under the mouse, and a cell's
+        /// tooltip over the list would swallow it: the list is scrolled
+        /// instead. Tooltips are windows on the program's own thread, so their
+        /// messages pass through here; Windows Forms names their class
+        /// WindowsForms10.tooltips_class32.app..., others tooltips_class32.
+        /// </summary>
+        private class ToolTipWheelFilter : IMessageFilter
+        {
+            private const int WM_MOUSEWHEEL = 0x020A;
+            private const int WM_MOUSEHWHEEL = 0x020E;
+            private readonly ResultsListView m_list;
+            private readonly StringBuilder m_className = new StringBuilder(128);
+
+            public ToolTipWheelFilter(ResultsListView list)
+            {
+                m_list = list;
+            }
+
+            public bool PreFilterMessage(ref Message m)
+            {
+                if ((m.Msg != WM_MOUSEWHEEL && m.Msg != WM_MOUSEHWHEEL) || m.HWnd == m_list.Handle ||
+                    !m_list.IsHandleCreated || !m_list.Visible)
+                    return false;
+                m_className.Clear();
+                if (GetClassName(m.HWnd, m_className, m_className.Capacity) == 0 ||
+                    !m_className.ToString().Contains("tooltips_class32"))
+                    return false;
+                long lParam = m.LParam.ToInt64();
+                Point screen = new Point((short)(lParam & 0xFFFF), (short)((lParam >> 16) & 0xFFFF));
+                if (!m_list.RectangleToScreen(m_list.ClientRectangle).Contains(screen))
+                    return false;
+                SendMessage(m_list.Handle, m.Msg, m.WParam, m.LParam);
+                return true;
+            }
+
+            [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+            private static extern int GetClassName(IntPtr hWnd, StringBuilder className, int maxCount);
+
+            [System.Runtime.InteropServices.DllImport("user32.dll")]
+            private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
         }
 
         protected override void OnColumnDisplayIndexChanged(DataGridViewColumnEventArgs e)

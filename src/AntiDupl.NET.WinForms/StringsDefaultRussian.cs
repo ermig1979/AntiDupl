@@ -238,6 +238,7 @@ namespace AntiDupl.NET.WinForms
             s.ResultsListView_Defect_Column_Text = "Тип дефекта";
             s.ResultsListView_Transform_Column_Text = "Трансформация";
             s.ResultsListView_Hint_Column_Text = "Рекомендация";
+            s.ResultsListView_ColumnWidth_Text = "Ширина, пикс.";
             
             s.ResultsListView_FileName_Column_Text = "Имя";
             s.ResultsListView_FileDirectory_Column_Text = "В каталоге";
