@@ -30,6 +30,7 @@
 #include "adEngine.h"
 #include "adPerformance.h"
 #include "adSearcher.h"
+#include "adRecycleBin.h"
 
 namespace ad
 {
@@ -90,8 +91,13 @@ namespace ad
                 if(m_pOptions->search.system == FALSE && 
                     (findData.dwFileAttributes&FILE_ATTRIBUTE_SYSTEM) != 0)
                     continue;
-                if(m_pOptions->search.hidden == FALSE && 
+                if(m_pOptions->search.hidden == FALSE &&
                     (findData.dwFileAttributes&FILE_ATTRIBUTE_HIDDEN) != 0)
+                    continue;
+                // A file deleted in this or an earlier run, waiting in its
+                // folder for the undo queue: hidden, so found only when
+                // hidden files are searched, and never one to list.
+                if((findData.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY) == 0 && TRecycleBin::IsTemporaryName(name))
                     continue;
 
                 TString path = CreatePath(directory, name);

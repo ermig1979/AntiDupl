@@ -123,6 +123,18 @@ namespace ad
         m_map.clear();
     }
 
+    // RECYCLE_BIN_PREFIX_FORMAT's shape: "~~adt", 8 hex digits, "~~".
+    bool TRecycleBin::IsTemporaryName(const TString &name)
+    {
+        if(name.size() < RECYCLE_BIN_PREFIX_SIZE - 1 || name.compare(0, 5, TEXT("~~adt")) != 0 ||
+            name.compare(13, 2, TEXT("~~")) != 0)
+            return false;
+        for(size_t i = 5; i < 13; ++i)
+            if(!_istxdigit(name[i]))
+                return false;
+        return true;
+    }
+
 	// Создает иникальное имя для временного хранения удаленного файла, например: F:\Dupli\~~adt00000000~~seehofer.jpg
     TString TRecycleBin::GetUniquePath(const TPath &path)
     {
