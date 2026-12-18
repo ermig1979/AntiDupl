@@ -12,7 +12,7 @@ namespace AntiDupl.NET.WPF.Control
 {
     /// <summary>
     /// Текст с побуквенным diff-подсветкой (зеркало WF DataGridViewDoubleTextBoxCell:
-    /// BuildDiffSegments/DrawTextWithDiff): SourceText сравнивается с DiffAgainst,
+    /// BuildDiffSegments/DiffMarks): SourceText сравнивается с DiffAgainst,
     /// отличающиеся сегменты рисуются MarkerBrush'ом, общие — обычным цветом.
     /// Контент — только Inlines; свой Text не используется (Text и Inlines в TextBlock
     /// взаимоисключающие модельные каналы — их смешение роняет text-систему WPF).
