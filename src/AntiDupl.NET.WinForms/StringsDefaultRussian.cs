@@ -124,7 +124,7 @@ namespace AntiDupl.NET.WinForms
             s.CoreOptionsForm_CompareThreadCountLabeledComboBox_Description_0 = "Авто";
             s.CoreOptionsForm_CollectThreadCountLabeledComboBox_Text = "Количество потоков загрузки";
             s.CoreOptionsForm_CollectThreadCountLabeledComboBox_Description_0 = "Авто";
-            s.CoreOptionsForm_ReducedImageSizeLabeledComboBox_Text = "Отнормированный размер картинок";
+            s.CoreOptionsForm_ReducedImageSizeLabeledComboBox_Text = "Отнормированный размер картинок (среднеквадратичная, SSIM)";
             s.CoreOptionsForm_UndoQueueSizeLabeledIntegerEdit_Text = "Размер очереди отмены";
             s.CoreOptionsForm_ResultCountMaxLabeledIntegerEdit_Text = "Максимальное количество результатов";
             s.CoreOptionsForm_IgnoreFrameWidthLabeledComboBox_Text = "Ширина игнорируемой рамки картинки";
