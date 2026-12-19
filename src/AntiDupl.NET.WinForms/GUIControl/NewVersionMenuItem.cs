@@ -110,6 +110,10 @@ namespace AntiDupl.NET.WinForms
             //m_localVersion.Save("version.xml");
 
             Thread thread = new Thread(OnlineVersionDownloadThreadTask);
+            // A foreground thread would keep the process running after its
+            // windows have closed, until the server answers or the connection
+            // attempt times out.
+            thread.IsBackground = true;
             thread.Start();
         }
 
