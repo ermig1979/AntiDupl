@@ -206,10 +206,14 @@ namespace ad
     // transparency, its transparent area filled with one colour
     // (TImageComparer::UniformFill). Pixels of the colour thumbnail count as
     // transparent below UNIFORM_FILL_COVERAGE_PERCENT coverage and as opaque
-    // above 100 minus it; each kind must make UNIFORM_FILL_AREA_PERCENT of the
-    // thumbnail at least. The opaque image under the transparent pixels may
-    // deviate from its mean colour by UNIFORM_FILL_DEVIATION_MAX levels (RMS,
-    // each of B, G, R), and the visible pixels must differ from that colour by
+    // above 100 minus it. The transparent ones must make
+    // UNIFORM_FILL_AREA_PERCENT of the thumbnail at least, and so must the
+    // visible ones: the opaque pixels, or, where those are too few (thin
+    // lines, a picture transparent all over), all that are not transparent.
+    // The opaque image under the transparent pixels may deviate from its mean
+    // colour by UNIFORM_FILL_DEVIATION_MAX levels (RMS, each of B, G, R), and
+    // the visible pixels, of the transparent image laid over that colour and
+    // of the opaque one at the same places, must differ from it by
     // UNIFORM_FILL_CONTRAST_MIN levels on average. A 4x4 cell of the opaque
     // image may differ by UNIFORM_FILL_FAST_DIFFERENCE_MAX levels from the
     // other laid over the best grey, a loose look before the colour thumbnail.
