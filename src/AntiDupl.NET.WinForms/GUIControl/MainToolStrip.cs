@@ -57,7 +57,7 @@ namespace AntiDupl.NET.WinForms
         // The algorithm list's entries in order: its index is not the enum's
         // value, which leaves a gap where Dinov2 is.
         private static readonly AlgorithmComparing[] ALGORITHMS =
-            { AlgorithmComparing.SquaredSum, AlgorithmComparing.SSIM, AlgorithmComparing.LocalColor, AlgorithmComparing.Butteraugli };
+            { AlgorithmComparing.SquaredSum, AlgorithmComparing.SSIM, AlgorithmComparing.LocalColor, AlgorithmComparing.Butteraugli, AlgorithmComparing.ButteraugliAligned };
         // The algorithm the threshold list was filled for.
         private AlgorithmComparing m_thresholdAlgorithm;
         // Set while the lists are changed from code, whose selection events
@@ -129,6 +129,7 @@ namespace AntiDupl.NET.WinForms
             m_algorithmComparingComboBox.Items.Add("SSIM");
             m_algorithmComparingComboBox.Items.Add(Resources.Strings.Current.CoreOptionsForm_AlgorithmComparingLabeledComboBox_LocalColor);
             m_algorithmComparingComboBox.Items.Add(Resources.Strings.Current.CoreOptionsForm_AlgorithmComparingLabeledComboBox_Butteraugli);
+            m_algorithmComparingComboBox.Items.Add(Resources.Strings.Current.CoreOptionsForm_AlgorithmComparingLabeledComboBox_ButteraugliAligned);
             m_algorithmComparingComboBox.Size = new System.Drawing.Size(
                 CoreOptionsForm.AlgorithmListWidth(m_algorithmComparingComboBox.ComboBox), 20);
 
@@ -146,7 +147,7 @@ namespace AntiDupl.NET.WinForms
 
             m_highlightButton = InitFactory.ToolButton.Create("HighlightButton.png", null, OnHighlightButtonClicked);
             m_highlightButton.CheckOnClick = true;
-            renderer.FramedWhenChecked = m_highlightButton;
+            renderer.LitWhenChecked = m_highlightButton;
             m_highlightButton.Checked = m_options.resultsOptions.HighlightDifference;
             m_options.resultsOptions.OnHighlightDifferenceChange += delegate
             {
@@ -323,13 +324,17 @@ namespace AntiDupl.NET.WinForms
             m_coreOptions.compareOptions.algorithmComparing = algorithm;
             if (algorithm != m_thresholdAlgorithm)
             {
-                // Another algorithm brings its own range and starting
-                // threshold: the same percentage means different things to each.
+                // Another algorithm has its own range: the same percentage
+                // means different things to each. Each keeps the threshold
+                // last used with it, unless the user turned that off.
+                int size = m_coreOptions.compareOptions.butteraugliSize;
+                double threshold = CoreOptionsForm.SwitchThreshold(m_options, m_options.rememberThresholds,
+                    CoreOptionsForm.ThresholdScale(m_thresholdAlgorithm, size),
+                    m_coreOptions.compareOptions.thresholdDifference, algorithm, size);
                 m_settingItems = true;
                 FillThresholds(algorithm);
                 m_settingItems = false;
-                CoreOptionsForm.SelectThreshold(m_thresholdDifferenceComboBox.ComboBox,
-                    CoreOptionsForm.ThresholdDefault(algorithm, m_coreOptions.compareOptions.butteraugliSize));
+                CoreOptionsForm.SelectThreshold(m_thresholdDifferenceComboBox.ComboBox, threshold);
             }
         }
     }

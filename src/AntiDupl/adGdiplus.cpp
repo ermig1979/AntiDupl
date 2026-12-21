@@ -152,6 +152,10 @@ namespace ad
             pView = new TView(width, height, TView::Bgra32, NULL);
             if(pView)
             {
+                // DrawImage blends into what the buffer holds: where the
+                // image is transparent, the buffer's old bytes would stay.
+                if(pView->data)
+                    memset(pView->data, 0, pView->stride*height);
                 Gdiplus::Bitmap dst(width, height, (int)pView->stride, PixelFormat32bppARGB, pView->data);
                 Gdiplus::Graphics graphics(&dst); 
                 if(pView->data == NULL || graphics.DrawImage(pBitmap, 0, 0, width, height) != Gdiplus::Ok)

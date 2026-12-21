@@ -26,9 +26,41 @@
 #include "adPerformance.h"
 
 #include "webp\decode.h"
+#include "webp\demux.h"
 
 namespace ad
 {
+	// The first frame of an animation, as it is shown on the animation's
+	// canvas. WebPDecode refuses a file with animation; the animation
+	// decoder reads it.
+	static bool DecodeFirstFrame(const uint8_t * data, size_t size, TView & view)
+	{
+		WebPAnimDecoderOptions options;
+		if (!WebPAnimDecoderOptionsInit(&options))
+			return false;
+		options.color_mode = MODE_BGRA;
+		WebPData webp;
+		webp.bytes = data;
+		webp.size = size;
+		WebPAnimDecoder * decoder = WebPAnimDecoderNew(&webp, &options);
+		if (!decoder)
+			return false;
+		WebPAnimInfo info;
+		uint8_t * frame = NULL;
+		int timestamp = 0;
+		bool result = WebPAnimDecoderGetInfo(decoder, &info) &&
+			info.canvas_width == view.width && info.canvas_height == view.height &&
+			WebPAnimDecoderGetNext(decoder, &frame, &timestamp) && frame;
+		if (result)
+		{
+			const size_t row = size_t(info.canvas_width) * 4;
+			for (size_t y = 0; y < view.height; ++y)
+				memcpy(view.data + y * view.stride, frame + y * row, row);
+		}
+		WebPAnimDecoderDelete(decoder);
+		return result;
+	}
+
 	bool TWebp::Supported(HGLOBAL hGlobal)
     {
         if(hGlobal)
@@ -58,7 +90,8 @@ namespace ad
 				if (pView)
 				{
 					pView->Recreate(features.width, features.height, TView::Bgra32);
-					if (WebPDecodeBGRAInto(data, data_size, pView->data, pView->DataSize(), (int)pView->stride))
+					if (features.has_animation ? DecodeFirstFrame(data, data_size, *pView) :
+						WebPDecodeBGRAInto(data, data_size, pView->data, pView->DataSize(), (int)pView->stride) != NULL)
 					{
 						pWebp = new TWebp();
 						pWebp->m_pView = pView;

@@ -137,6 +137,8 @@ namespace ad
         m_options.push_back(TOption(&compare.skipHardlinks, TEXT("CompareOptions"), TEXT("SkipHardlinks"), TRUE, FALSE, TRUE));
         m_options.push_back(TOption(&compare.transparentAsShown, TEXT("CompareOptions"), TEXT("TransparentAsShown"), TRUE, FALSE, TRUE));
         m_options.push_back(TOption(&compare.ignoreTransparent, TEXT("CompareOptions"), TEXT("IgnoreTransparent"), FALSE, FALSE, TRUE));
+        m_options.push_back(TOption(&compare.alignedLevel, TEXT("CompareOptions"), TEXT("AlignedLevel"), 0, 0, TInt32(ALIGN_LEVEL_COUNT)));
+        m_options.push_back(TOption(&compare.alignedTimeLimit, TEXT("CompareOptions"), TEXT("AlignedTimeLimit"), ALIGN_TIME_LIMIT_MINUTES, 0, 1000000));
 
         m_options.push_back(TOption(&defect.checkOnDefect, TEXT("DefectOptions"), TEXT("CheckOnDefect"), TRUE, FALSE, TRUE));
         m_options.push_back(TOption(&defect.checkOnBlockiness, TEXT("DefectOptions"), TEXT("CheckOnBlockiness"), FALSE, FALSE, TRUE));
@@ -297,6 +299,25 @@ namespace ad
     int TOptions::GetIgnoreWidthFrame() const
     {
         return (int)ceil(advanced.reducedImageSize*advanced.ignoreFrameWidth/double(DENOMINATOR));
+    }
+    //---------------------------------------------------------------------------
+    TFilenameFilter::TFilenameFilter(const TString& pattern)
+    {
+        if(pattern.empty())
+            return;
+        try
+        {
+            m_pRegex = std::make_shared<std::wregex>(pattern);
+        }
+        catch(...)
+        {
+            m_pRegex.reset();
+        }
+    }
+
+    bool TFilenameFilter::Excludes(const TString& path) const
+    {
+        return m_pRegex && std::regex_match(GetFileName(path), *m_pRegex);
     }
     //---------------------------------------------------------------------------
 }
