@@ -191,7 +191,7 @@ namespace ad
     // bicubic sampling alone aliases as it shrinks.
     const double ALIGN_REDUCE_SCALE = 1.02;
     // Part of an aligned score's key, as BUTTERAUGLI_SCORE_VERSION is of all.
-    const TInt32 ALIGNED_SCORE_VERSION = 2;
+    const TInt32 ALIGNED_SCORE_VERSION = 3;
     // The pairs the aligned search finds no alignment for at a level are
     // kept, 8 bytes each, so that a search of the same files skips them:
     // nearly every pair is one, and matching them is most of the search.
