@@ -138,11 +138,13 @@ namespace ad
 			}
 			if (info.xOrigin != 0)
 				return false;
-			if (info.yOrigin != 0)
-				return false;
 			if (info.width < 1)
 				return false;
 			if (info.height < 1)
+				return false;
+			// Some editors (GIMP) give a picture stored from its top row
+			// the picture's height as the origin's row.
+			if (info.yOrigin != 0 && info.yOrigin != info.height)
 				return false;
 			if ((((info.bitsPerPixel <= 1) || (info.bitsPerPixel >= 17)) &&
 				(info.bitsPerPixel != 24) && (info.bitsPerPixel != 32)))
@@ -197,6 +199,7 @@ namespace ad
 			bool skip = false;
 			size_t real = 0;
 			unsigned char runlength = 0;
+			TPixel last = {0, 0, 0, 0xFF};
 			size_t offset = 0;
 			for (size_t y = 0; y < (size_t)info.height; y++)
 			{
@@ -232,7 +235,12 @@ namespace ad
 							{
 								size_t index = ReadByte(pStream);
 								if (info.colorMapType != 0)
-									*p = colors[index];
+								{
+									// The map holds the entries from colorMapIndex on.
+									if (index < info.colorMapIndex || index - info.colorMapIndex >= colors.size())
+										return false;
+									*p = colors[index - info.colorMapIndex];
+								}
 								else
 								{
 									p->red = (unsigned char)index;
@@ -254,21 +262,27 @@ namespace ad
 							}
 						case 24:
 							{
-								p->red = ReadByte(pStream);
-								p->green = ReadByte(pStream);
 								p->blue = ReadByte(pStream);
+								p->green = ReadByte(pStream);
+								p->red = ReadByte(pStream);
 								p->alpha = 0xFF;
 								break;
 							}
 						case 32:
 							{
-								p->red = ReadByte(pStream);
-								p->green = ReadByte(pStream);
 								p->blue = ReadByte(pStream);
+								p->green = ReadByte(pStream);
+								p->red = ReadByte(pStream);
 								p->alpha = ReadByte(pStream);
 								break;
 							}
 						}
+						last = *p;
+					}
+					else
+					{
+						// Inside a run-length packet: its one stored pixel again.
+						*p = last;
 					}
 					p++;
 				}

@@ -266,9 +266,11 @@ namespace ad
 
     // Whether pOpaque could be pAlpha with its transparency filled in with
     // one colour, and which (B, G, R): where pAlpha is transparent, pOpaque
-    // is nearly one colour, and where pAlpha is opaque it doesn't show that
-    // colour, or a picture whose visible part has the colour of the fill
-    // (white lines filled with white) would pair with an empty page. The
+    // is nearly one colour, and where pAlpha shows its content neither image
+    // shows that colour: a picture whose visible part has the colour of the
+    // fill (white lines filled with white) would pair with an empty page, and
+    // an opaque image that is that one colour there too (a plain square) shows
+    // nothing of pAlpha's content, so nothing says it is a copy of it. The
     // colour thumbnails over white and black give each pixel's coverage:
     // over white minus over black is 255 times the uncovered share.
     bool TImageComparer::UniformFill(TImageDataPtr pAlpha, TImageDataPtr pAlphaBlack, TImageDataPtr pOpaque, TUInt8 *bgr)
@@ -293,11 +295,13 @@ namespace ad
         const TUInt8 *w = pAlpha->data->color, *b = pAlphaBlack->data->color, *o = pOpaque->data->color;
         const size_t pixels = COLOR_IMAGE_SIZE*COLOR_IMAGE_SIZE;
         double sum[3] = {0, 0, 0}, square[3] = {0, 0, 0};
+        const int clearFrom = 3*0xFF*(100 - UNIFORM_FILL_COVERAGE_PERCENT)/100;
+        const int solidTo = 3*0xFF*UNIFORM_FILL_COVERAGE_PERCENT/100;
         size_t clear = 0, solid = 0;
         for(size_t p = 0; p < pixels; ++p)
         {
             const int uncovered = int(w[3*p]) + w[3*p + 1] + w[3*p + 2] - b[3*p] - b[3*p + 1] - b[3*p + 2];
-            if(uncovered >= 3*0xFF*(100 - UNIFORM_FILL_COVERAGE_PERCENT)/100)
+            if(uncovered >= clearFrom)
             {
                 ++clear;
                 for(int c = 0; c < 3; ++c)
@@ -306,10 +310,15 @@ namespace ad
                     square[c] += double(o[3*p + c])*o[3*p + c];
                 }
             }
-            else if(uncovered <= 3*0xFF*UNIFORM_FILL_COVERAGE_PERCENT/100)
+            else if(uncovered <= solidTo)
                 ++solid;
         }
-        if(clear*100 < pixels*UNIFORM_FILL_AREA_PERCENT || solid*100 < pixels*UNIFORM_FILL_AREA_PERCENT)
+        // The pixels that show pAlpha's content: the opaque ones, or, in a
+        // picture with too few of them (thin lines, a picture transparent
+        // all over), every pixel that is not transparent.
+        const int shownTo = solid*100 >= pixels*UNIFORM_FILL_AREA_PERCENT ? solidTo : clearFrom - 1;
+        const size_t shown = shownTo == solidTo ? solid : pixels - clear;
+        if(clear*100 < pixels*UNIFORM_FILL_AREA_PERCENT || shown*100 < pixels*UNIFORM_FILL_AREA_PERCENT)
             return false;
         for(int c = 0; c < 3; ++c)
         {
@@ -318,19 +327,26 @@ namespace ad
                 return false;
             bgr[c] = TUInt8(mean + 0.5);
         }
-        double contrast = 0;
+        double contrast = 0, opaqueContrast = 0;
         for(size_t p = 0; p < pixels; ++p)
         {
             const int uncovered = int(w[3*p]) + w[3*p + 1] + w[3*p + 2] - b[3*p] - b[3*p + 1] - b[3*p + 2];
-            if(uncovered <= 3*0xFF*UNIFORM_FILL_COVERAGE_PERCENT/100)
+            if(uncovered <= shownTo)
             {
-                int most = 0;
+                int most = 0, opaqueMost = 0;
                 for(int c = 0; c < 3; ++c)
-                    most = std::max(most, abs(int(w[3*p + c]) - bgr[c]));
+                {
+                    // pAlpha laid over the fill, as MakeFilled: a pixel
+                    // half covered shows half its contrast.
+                    const int filled = b[3*p + c] + ((int(w[3*p + c]) - b[3*p + c])*bgr[c] + 127)/255;
+                    most = std::max(most, abs(filled - bgr[c]));
+                    opaqueMost = std::max(opaqueMost, abs(int(o[3*p + c]) - bgr[c]));
+                }
                 contrast += most;
+                opaqueContrast += opaqueMost;
             }
         }
-        return contrast/solid >= UNIFORM_FILL_CONTRAST_MIN;
+        return contrast/shown >= UNIFORM_FILL_CONTRAST_MIN && opaqueContrast/shown >= UNIFORM_FILL_CONTRAST_MIN;
     }
 
     // The info a comparer reads of an image (type, size, ratio, path, CRC).
@@ -1054,21 +1070,6 @@ namespace ad
         CompareWithSet(m_sets[0], pOriginal, pTransformed, transform);
     }
 
-    bool TImageComparer_LocalColor::IsDuplPair(TImageDataPtr pFirst, TImageDataPtr pSecond, double *pDifference)
-    {
-        const double localColor = LocalColorDifference(pFirst, pSecond);
-        if(localColor < 0)
-            return false;
-        double difference = PixelDifference(pFirst, pSecond, localColor);
-        if(difference > m_threshold)
-            return false;
-
-        *pDifference = difference;
-        if(pFirst->crc32c != pSecond->crc32c)
-            *pDifference += ADDITIONAL_DIFFERENCE_FOR_DIFFERENT_CRC32;
-        return true;
-    }
-
     bool TImageComparer_LocalColor::ShiftedDifference(TImageDataPtr pFirst, TImageDataPtr pSecond, double *pDifference)
     {
         return false;
@@ -1134,7 +1135,22 @@ namespace ad
         return true;
     }
 
-    bool TImageComparer_LocalColor::Comparable(TImageDataPtr pFirst, TImageDataPtr pSecond) const
+    bool TImageComparer_LocalColor::IsDuplPair(TImageDataPtr pFirst, TImageDataPtr pSecond, double *pDifference)
+    {
+        const double localColor = LocalColorDifference(pFirst, pSecond);
+        if(localColor < 0)
+            return false;
+        double difference = PixelDifference(pFirst, pSecond, localColor);
+        if(difference > m_threshold)
+            return false;
+
+        *pDifference = difference;
+        if(pFirst->crc32c != pSecond->crc32c)
+            *pDifference += ADDITIONAL_DIFFERENCE_FOR_DIFFERENT_CRC32;
+        return true;
+    }
+
+    bool TImageComparer_LocalColor::Comparable(TImageDataPtr pFirst, TImageDataPtr pSecond, bool ratio) const
     {
         if(m_pOptions->compare.typeControl == TRUE &&
             pFirst->type != pSecond->type)
@@ -1145,7 +1161,7 @@ namespace ad
             pFirst->width != pSecond->width))
             return false;
 
-        if(m_pOptions->compare.ratioControl == TRUE)
+        if(ratio && m_pOptions->compare.ratioControl == TRUE)
         {
             if(Simd::Square(pFirst->ratio - pSecond->ratio) > Simd::Square(RATIO_THRESHOLD_DIFFERENCE))
                 return false;
@@ -1315,7 +1331,7 @@ namespace ad
     {
         // Compare, on whichever thread owns the other image, judges the
         // pairs local colour lets through.
-        if(!Comparable(pFirst, pSecond) || LocalColorDifference(pFirst, pSecond) >= 0)
+        if(!Comparable(pFirst, pSecond, false) || LocalColorDifference(pFirst, pSecond) >= 0)
             return false;
 
         // With transparency involved, over white and over black, the larger

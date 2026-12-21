@@ -3,10 +3,17 @@
   "name": "antidupl",
   "version": "1.1",
   "dependencies": [
-    "libjpeg-turbo",
+    {
+      "name": "libjpeg-turbo",
+      "features": [ "turbojpeg" ]
+    },
     "openjpeg",
     "libwebp",
-    "libheif",
+    {
+      "name": "libheif",
+      "default-features": false,
+      "features": [ "libde265" ]
+    },
     "simd",
     {
       "name": "libavif",
@@ -15,7 +22,7 @@
     "libjxl",
     "xxhash"
   ],
-  "builtin-baseline": "3b9d086009cc1c2256e9c28ad44a00036fbd9b26",
+  "builtin-baseline": "577fda3d913263b81bcc78412d82d025ad31b516",
   "vcpkg-configuration": {
     "overlay-triplets": [ "triplets" ],
     "overlay-ports": [ "ports" ]

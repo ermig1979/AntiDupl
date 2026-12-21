@@ -328,15 +328,16 @@ namespace ad
         return (bgr ? bgr->stride * bgr->height : 0) + (bgrBlack ? bgrBlack->stride * bgrBlack->height : 0);
     }
 
-    // A pair's key. The last field holds the score kind (version) and, in
-    // its second byte, the background (TBackground::TKind): a score of an
-    // image with transparency over white is not the same as over black, or
-    // with the colour under it counted. A fill colour's score isn't kept.
+    // A pair's key. The last field holds the kind of score (version: 0, or
+    // the aligned one's version and level) and, above its two bytes, the
+    // background (TBackground::TKind): a score of an image with transparency
+    // over white is not the same as over black, or with the colour under it
+    // counted. A fill colour's score isn't kept.
     TButteraugliStore::TKey TButteraugliStore::Key(TImageDataPtr pFirst, TImageDataPtr pSecond, adTransformType transform,
         TInt32 version, const TBackground & background) const
     {
         TKey key = { pFirst->size, pSecond->size, pFirst->crc32c, pSecond->crc32c, transform,
-            m_pOptions->compare.butteraugliSize, m_pOptions->advanced.ignoreFrameWidth, version | (TInt32(background.kind) << 8) };
+            m_pOptions->compare.butteraugliSize, m_pOptions->advanced.ignoreFrameWidth, version | (TInt32(background.kind) << 16) };
         return key;
     }
 
@@ -544,9 +545,9 @@ namespace ad
         if (Before(pSecond, pFirst))
             std::swap(pFirst, pSecond);
         // Each level's keypoints give their own transform, and so their own
-        // score; the level goes above the background's bits (Key).
+        // score.
         const TInt32 level = TInt32(m_pLevel ? m_pLevel - ALIGN_LEVELS : 0);
-        const TKey key = Key(pFirst, pSecond, AD_TRANSFORM_TURN_0, ALIGNED_SCORE_VERSION | (level << 16), background);
+        const TKey key = Key(pFirst, pSecond, AD_TRANSFORM_TURN_0, ALIGNED_SCORE_VERSION + 256 * level, background);
         const bool keyed = pFirst->crc32c != 0 && pFirst->crc32c != TUInt32(-1) &&
             pSecond->crc32c != 0 && pSecond->crc32c != TUInt32(-1) && background.kind != TBackground::FILL;
         if (keyed)
@@ -778,8 +779,6 @@ namespace ad
     {
         const TView * pOther; // the one that stays as it is
         TView warped; // the other one, on its pixels
-        bool firstIsLarger; // first shows the picture larger: other is second
-        TAffine toLarger; // other's pixels to the unreduced larger image's
         TBox box; // what both show, in other's pixels
     };
 
@@ -791,11 +790,11 @@ namespace ad
     // when too little is left.
     static bool Overlay(const TView & first, const TView & second, const TAffine & transform, double frame, TOverlay & overlay)
     {
-        overlay.firstIsLarger = transform.Scale() >= 1;
-        const TView & larger = overlay.firstIsLarger ? first : second;
-        const TView & other = overlay.firstIsLarger ? second : first;
+        const bool firstIsLarger = transform.Scale() >= 1;
+        const TView & larger = firstIsLarger ? first : second;
+        const TView & other = firstIsLarger ? second : first;
         overlay.pOther = &other;
-        TAffine t = overlay.firstIsLarger ? transform : transform.Inverse();
+        TAffine t = firstIsLarger ? transform : transform.Inverse();
 
         TView reduced;
         const TView * pReference = &larger;
@@ -816,7 +815,6 @@ namespace ad
         Simd::BgrToGray(reference, referenceGray);
         RefineTransform(otherGray.data, other.width, other.height, otherGray.stride,
             referenceGray.data, reference.width, reference.height, referenceGray.stride, t);
-        overlay.toLarger = Rescale(reference.width, reference.height, larger.width, larger.height).After(t);
 
         TBox & box = overlay.box;
         box = OverlapBox(t, other.width, other.height, reference.width, reference.height);

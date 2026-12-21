@@ -197,6 +197,5 @@ namespace ad
         std::atomic<long long> m_alignStart; // steady_clock ticks when the index was built; 0 before
     };
     //-------------------------------------------------------------------------
-    //-------------------------------------------------------------------------
 }
 #endif//__adButteraugli_h__

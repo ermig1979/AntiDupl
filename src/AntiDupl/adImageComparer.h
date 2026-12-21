@@ -258,8 +258,9 @@ namespace ad
         virtual bool MaskedDifference(TImageDataPtr pFirst, const TOpaquePart *pFirstPart,
             TImageDataPtr pSecond, const TOpaquePart *pSecondPart, double *pDifference);
 
-        // Whether the options' filters let the pair through.
-        bool Comparable(TImageDataPtr pFirst, TImageDataPtr pSecond) const;
+        // Whether the options' filters let the pair through. The aligned
+        // search leaves out the width/height ratio's: a crop has another.
+        bool Comparable(TImageDataPtr pFirst, TImageDataPtr pSecond, bool ratio = true) const;
 
         // The pair's local colour difference in percent, or a negative value
         // when the options' filters leave it out or it is over the threshold.
