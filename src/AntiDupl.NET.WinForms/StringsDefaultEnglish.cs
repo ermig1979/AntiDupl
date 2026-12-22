@@ -139,6 +139,8 @@ namespace AntiDupl.NET.WinForms
             s.CoreOptionsForm_AlignedLevelLabeledComboBox_Level4 = "1/100 of image, 4.0 GB per 10k files";
             s.CoreOptionsForm_AlignedTimeLimitLabeledIntegerEdit_Text = "Aligned search time limit, minutes (0 = none)";
             s.CoreOptionsForm_UseLibJpegTurboCheckBox_Text = "Use libjpeg-turbo";
+            s.CoreOptionsForm_ButteraugliCacheSizeLabeledIntegerEdit_Text = "RAM limit for Butteraugli's images, MB (0: none)";
+            s.CoreOptionsForm_ButteraugliCachePercentLabeledIntegerEdit_Text = "RAM limit for Butteraugli's images, % of free";
 
             s.CoreOptionsForm_HighlightTabPage_Text = "Highlight";
             s.CoreOptionsForm_HighlightDifferenceCheckBox_Text = "Highlight differences";
