@@ -163,6 +163,18 @@ namespace ad
         return jxl::ButteraugliDiffmap(rgb0, rgb1, params, diffmap);
     }
 
+    // The higher of the two directions' scores; -1 when either fails.
+    static double HigherScore(const TView & first, const TView & second)
+    {
+        jxl::ImageF diffmap;
+        if (!Diffmap(first, second, diffmap))
+            return -1;
+        const double score = jxl::ButteraugliScoreFromDiffmap(diffmap);
+        if (!Diffmap(second, first, diffmap))
+            return -1;
+        return std::max(score, double(jxl::ButteraugliScoreFromDiffmap(diffmap)));
+    }
+
     // Keypoints from a picture's grey pixels at full size, on a copy of
     // about the level's area.
     static void ImageKeypoints(const TView & gray, const TAlignLevel & level, TKeypoints & keypoints)
@@ -626,7 +638,12 @@ namespace ad
     // Ignore frame width leaves: compared without the frame, not only
     // scored without it, since Butteraugli's wide filters carry a change in
     // the frame well into the picture. The score is the largest value of
-    // the difference map.
+    // the difference map. Two images of one working size have no reference
+    // by size, and Butteraugli hides a difference where the reference has
+    // detail, so its two directions give two scores: the higher is taken.
+    // One direction alone would have to be picked by something that says
+    // nothing about the pictures, such as the order of the files, and an
+    // edited picture could get the lower of its two scores.
     double TButteraugliStore::Compute(const TView & first, const TView & second, adTransformType transform) const
     {
         TView turned;
@@ -659,6 +676,8 @@ namespace ad
         const TView a = pReference->Region(fx, fy, w - fx, h - fy);
         const TView b = other.Region(fx, fy, w - fx, h - fy);
 
+        if (pReference == &reference)
+            return HigherScore(a, b);
         jxl::ImageF diffmap;
         if (!Diffmap(a, b, diffmap))
             return -1;
@@ -699,6 +718,7 @@ namespace ad
     {
         const TView * pOther; // the one that stays as it is
         TView warped; // the other one, on its pixels
+        bool reduced; // the larger one was area-reduced before the warp: the two differ in scale
         TBox box; // what both show, in other's pixels
     };
 
@@ -719,7 +739,8 @@ namespace ad
         TView reduced;
         const TView * pReference = &larger;
         const double scale = t.Scale();
-        if (scale > ALIGN_REDUCE_SCALE)
+        overlay.reduced = scale > ALIGN_REDUCE_SCALE;
+        if (overlay.reduced)
         {
             const size_t w = std::max<size_t>(8, size_t(larger.width / scale + 0.5));
             const size_t h = std::max<size_t>(8, size_t(larger.height / scale + 0.5));
@@ -762,6 +783,12 @@ namespace ad
         const TView b = overlay.pOther->Region(box.left, box.top, box.right, box.bottom);
         if (LocalColor(a, b) > BUTTERAUGLI_CANDIDATE_THRESHOLD)
             return -1;
+        // Two pictures at one scale have no reference by size, and which of
+        // them was warped hangs on a scale a hair over or under 1: the higher
+        // of the two directions, as in Compute. A larger one that was reduced
+        // is the reference, as there.
+        if (!overlay.reduced)
+            return HigherScore(a, b);
         jxl::ImageF diffmap;
         if (!Diffmap(a, b, diffmap))
             return -1;
