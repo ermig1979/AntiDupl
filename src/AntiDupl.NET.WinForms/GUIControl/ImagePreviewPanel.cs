@@ -609,6 +609,11 @@ namespace AntiDupl.NET.WinForms
             m_pictureBoxPanel.ClearDifference();
         }
 
+        public void SetAnimationClock(AnimationClock clock)
+        {
+            m_pictureBoxPanel.SetAnimationClock(clock);
+        }
+
         public static Bitmap ResizeImage(Bitmap imgToResize, Size size)
         {
             try
