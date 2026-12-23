@@ -272,7 +272,10 @@ namespace ad
 	// (TPixelData::asShown) and, for an image with transparent pixels, holds
 	// a second set over black; older records of formats that can hold
 	// transparency are decoded again.
-	const TUInt32 FILE_VERSION = 8;
+	// Version 9: the pixel hash of a file of several frames (an animation, a
+	// TIFF of several pages) covers every frame and the timing; older
+	// records of the formats that can hold several are decoded again.
+	const TUInt32 FILE_VERSION = 9;
 	const size_t SIZE_CHECK_LIMIT = 2147483646; //string.max_size()
 
 	const size_t BLOCKINESS_SIZE = 8;

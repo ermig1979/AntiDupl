@@ -37,9 +37,6 @@
 #include "adPixelData.h"
 #include "adBlurringDetector.h"
 
-#define XXH_INLINE_ALL
-#include <xxhash.h>
-
 namespace ad
 {
     // Агрегация сумм по BLOCKINESS_SIZE-блокам: (max−next)/(max+next)×100.
@@ -76,48 +73,11 @@ namespace ad
         return std::min(verticalBlockiness, horizontalBlockiness);
     }
   
-    // XXH3-64 of the image as BGRA rows, the layout most decoders give; the
-    // others are converted row by row, so the same pixels hash the same
-    // whatever the file format. 0 is kept for "unknown". With hideUnseen,
-    // the colour under fully transparent pixels counts as black: two files
-    // that differ only there show the same picture.
+    // The hash of the image's pixels (TFramesHash); 0 is kept for "unknown".
     static uint64_t GetPixelHash(const TView & view, bool hideUnseen)
     {
-        if (view.format != TView::Bgra32 && view.format != TView::Rgba32 && view.format != TView::Rgb24)
-            return 0;
-        XXH3_state_t * state = XXH3_createState();
-        if (state == NULL)
-            return 0;
-        XXH3_64bits_reset(state);
-        const size_t rowSize = view.width * 4;
-        std::vector<TUInt8> row(rowSize);
-        for (size_t y = 0; y < view.height; ++y)
-        {
-            const TUInt8 * src = view.data + y * view.stride;
-            if (view.format == TView::Bgra32 && !hideUnseen)
-            {
-                XXH3_64bits_update(state, src, rowSize);
-                continue;
-            }
-            if (view.format == TView::Bgra32)
-                memcpy(row.data(), src, rowSize);
-            else if (view.format == TView::Rgba32)
-                SimdBgraToRgba(src, view.width, 1, view.stride, row.data(), rowSize); // swaps red and blue
-            else
-                SimdRgbToBgra(src, view.width, 1, view.stride, row.data(), rowSize, 0xFF);
-            if (hideUnseen)
-            {
-                for (size_t x = 0; x < rowSize; x += 4)
-                {
-                    if (row[x + 3] == 0)
-                        row[x] = row[x + 1] = row[x + 2] = 0;
-                }
-            }
-            XXH3_64bits_update(state, row.data(), rowSize);
-        }
-        uint64_t hash = XXH3_64bits_digest(state);
-        XXH3_freeState(state);
-        return hash == 0 ? 1 : hash;
+        TFramesHash hash;
+        return hash.AddPixels(view, hideUnseen) ? hash.Get() : 0;
     }
 
     // For each source column (row): the output column it starts in, and the
@@ -361,6 +321,17 @@ namespace ad
 			data.SetAlpha(alpha);
 			Reduce(gray, data.main);
             data.pixelHash = GetPixelHash(view, alpha);
+            // Two files of several frames show the same only when their
+            // other frames and their timing are the same too: without this
+            // an animation is reported as identical to a still picture of
+            // the frame in View(), and to any animation that shares it.
+            if (data.pixelHash != 0 && pImage->OtherFramesHash() != 0)
+            {
+                TFramesHash whole;
+                whole.AddValue(data.pixelHash);
+                whole.AddValue(pImage->OtherFramesHash());
+                data.pixelHash = whole.Get();
+            }
             FillColor(source, data.color);
 			if (alpha)
 			{

@@ -231,6 +231,79 @@ namespace ad
 		free(pPropBuffer);
 	}
 
+    static void AddProperty(Gdiplus::Bitmap *pBitmap, PROPID id, TFramesHash & hash)
+    {
+        const UINT size = pBitmap->GetPropertyItemSize(id);
+        if(size == 0)
+            return;
+        std::vector<TUInt8> buffer(size);
+        Gdiplus::PropertyItem *pItem = (Gdiplus::PropertyItem*)buffer.data();
+        if(pBitmap->GetPropertyItem(id, size, pItem) == Gdiplus::Ok && pItem->value && pItem->length)
+            hash.AddBytes(pItem->value, pItem->length);
+    }
+
+    // The frames GDI+ gives after the first: an animated GIF's, with its
+    // delays and loop count, and a TIFF's pages. Selects other frames, so
+    // it is called after everything else has been read from the bitmap.
+    static void AddOtherFrames(Gdiplus::Bitmap *pBitmap, TFramesHash & hash)
+    {
+        const UINT count = pBitmap->GetFrameDimensionsCount();
+        if(count == 0)
+            return;
+        std::vector<GUID> dimensions(count);
+        if(pBitmap->GetFrameDimensionsList(dimensions.data(), count) != Gdiplus::Ok)
+            return;
+        bool several = false;
+        for(UINT d = 0; d < count; ++d)
+        {
+            const UINT frames = pBitmap->GetFrameCount(&dimensions[d]);
+            for(UINT frame = 1; frame < frames; ++frame)
+            {
+                several = true;
+                TView *pView = pBitmap->SelectActiveFrame(&dimensions[d], frame) == Gdiplus::Ok ? GetView(pBitmap) : NULL;
+                // A frame that cannot be read counts too: the file is still
+                // not a picture of one frame.
+                if(pView)
+                    hash.AddFrame(*pView);
+                else
+                    hash.AddValue(frame);
+                delete pView;
+            }
+        }
+        if(several)
+        {
+            AddProperty(pBitmap, PropertyTagFrameDelay, hash);
+            AddProperty(pBitmap, PropertyTagLoopCount, hash);
+        }
+    }
+
+    // An animated PNG's frames. GDI+ reads only the picture every PNG
+    // reader shows, so the animation's chunks (acTL, fcTL, fdAT) are hashed
+    // as the file stores them: another encoding of the same animation
+    // counts as another animation, but an animated PNG is never taken for a
+    // still picture, nor for an animation with other frames.
+    static void AddApngFrames(HGLOBAL hGlobal, TFramesHash & hash)
+    {
+        const TUInt8 *data = (const TUInt8*)::GlobalLock(hGlobal);
+        if(data == NULL)
+            return;
+        const size_t size = ::GlobalSize(hGlobal);
+        bool animated = false;
+        for(size_t pos = 8; pos + 12 <= size;)
+        {
+            const size_t length = (size_t(data[pos]) << 24) | (size_t(data[pos + 1]) << 16) | (size_t(data[pos + 2]) << 8) | data[pos + 3];
+            const TUInt8 *type = data + pos + 4;
+            if(length > size - pos - 12 || memcmp(type, "IEND", 4) == 0)
+                break;
+            if(memcmp(type, "acTL", 4) == 0)
+                animated = true;
+            if(animated && (memcmp(type, "acTL", 4) == 0 || memcmp(type, "fcTL", 4) == 0 || memcmp(type, "fdAT", 4) == 0))
+                hash.AddBytes(type, 4 + length);
+            pos += 12 + length;
+        }
+        ::GlobalUnlock(hGlobal);
+    }
+
 	// Загрузка изображения с помощью GDI.
     TGdiplus* TGdiplus::Load(HGLOBAL hGlobal)
     {
@@ -238,6 +311,7 @@ namespace ad
 
         TView *pView = NULL;
         TImage::TFormat format = TImage::None;
+        TFramesHash otherFrames;
 		TImageExif *imageExif = new TImageExif();; //указатель
 
         if(hGlobal)
@@ -256,6 +330,9 @@ namespace ad
 						{
                             format = GetFormat(pBitmap);
 							GetExifProperty(pBitmap, imageExif);
+                            AddOtherFrames(pBitmap, otherFrames);
+                            if(format == TImage::Png)
+                                AddApngFrames(hGlobal, otherFrames);
 						}
                     }
                     AD_PERFORMANCE_TEST_SET_SIZE(pBitmap->GetHeight()*pBitmap->GetWidth())
@@ -277,6 +354,7 @@ namespace ad
 				delete imageExif;
             pGdiplus->m_pView = pView;
             pGdiplus->m_format = format;
+            pGdiplus->m_otherFramesHash = otherFrames.Get();
             return pGdiplus;
         }
 
