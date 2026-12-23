@@ -100,10 +100,19 @@ namespace AntiDupl.NET.WinForms
 
             for (int i = 0; i < keys.Length; ++i)
             {
-                if (i != (int)exceptAction && keys[i] == key)
+                if (i != (int)exceptAction && keys[i] == key && !MayShareKey((Action)i, exceptAction))
                     return true;
             }
             return false;
+        }
+
+        /// <summary>Whether two actions may have the same key, as Valid allows: deleting
+        /// a defect is done only on a defect, every other action but marking a mistake
+        /// only on a pair, so the selected result decides which one the key means.</summary>
+        private static bool MayShareKey(Action first, Action second)
+        {
+            return (first == Action.CurrentDefectDelete && second != Action.CurrentMistake)
+                || (second == Action.CurrentDefectDelete && first != Action.CurrentMistake);
         }
 
         /// <summary>A key or combination in the usual notation, such as Ctrl+Shift+D.</summary>
