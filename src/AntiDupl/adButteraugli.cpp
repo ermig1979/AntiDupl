@@ -163,6 +163,18 @@ namespace ad
         return jxl::ButteraugliDiffmap(rgb0, rgb1, params, diffmap);
     }
 
+    // The higher of the two directions' scores; -1 when either fails.
+    static double HigherScore(const TView & first, const TView & second)
+    {
+        jxl::ImageF diffmap;
+        if (!Diffmap(first, second, diffmap))
+            return -1;
+        const double score = jxl::ButteraugliScoreFromDiffmap(diffmap);
+        if (!Diffmap(second, first, diffmap))
+            return -1;
+        return std::max(score, double(jxl::ButteraugliScoreFromDiffmap(diffmap)));
+    }
+
     // Keypoints from a picture's grey pixels at full size, on a copy of
     // about the level's area.
     static void ImageKeypoints(const TView & gray, const TAlignLevel & level, TKeypoints & keypoints)
@@ -218,6 +230,7 @@ namespace ad
         , m_indexBuilt(false)
         , m_path(pEngine->UserPath() + TEXT("\\butteraugli.adp"))
         , m_imageBytes(0)
+        , m_cacheBytes(CacheBytes(pEngine->Options()))
         , m_changed(false)
         , m_failedPath(pEngine->UserPath() + TEXT("\\aligned-failed.adp"))
         , m_failedSpilled(0)
@@ -243,7 +256,7 @@ namespace ad
         {
             const size_t reserve = std::max(ALIGN_MEMORY_RESERVE_BYTES,
                 size_t(double(status.ullTotalPhys) * ALIGN_MEMORY_RESERVE_SHARE));
-            const size_t taken = reserve + BUTTERAUGLI_IMAGE_CACHE_BYTES + FailedBytes();
+            const size_t taken = reserve + std::min(m_cacheBytes, ALIGN_CACHE_FLOOR_BYTES) + FailedBytes();
             // Memory is allocated against the commit limit (the memory and
             // the page file together), which other programs can have taken
             // more of than they use: what is free there can be less.
@@ -355,6 +368,32 @@ namespace ad
             m_changed = true;
         }
         return score;
+    }
+
+    // Whether Windows is short of physical memory: free under the smaller
+    // of BUTTERAUGLI_FREE_MEMORY_MIN and BUTTERAUGLI_FREE_MEMORY_SHARE of all.
+    static bool MemoryLow()
+    {
+        MEMORYSTATUSEX status;
+        status.dwLength = sizeof(status);
+        if (!::GlobalMemoryStatusEx(&status))
+            return false;
+        const TUInt64 floor = std::min<TUInt64>(BUTTERAUGLI_FREE_MEMORY_MIN, status.ullTotalPhys / 100 * BUTTERAUGLI_FREE_MEMORY_SHARE);
+        return status.ullAvailPhys < floor;
+    }
+
+    // The memory the images may take in this search: a share of the memory
+    // free now, and at most the limit in MB when there is one.
+    size_t TButteraugliStore::CacheBytes(const TOptions * pOptions)
+    {
+        MEMORYSTATUSEX status;
+        status.dwLength = sizeof(status);
+        TUInt64 bytes = TUInt64(BUTTERAUGLI_CACHE_SIZE_DEFAULT_FALLBACK) << 20;
+        if (::GlobalMemoryStatusEx(&status))
+            bytes = status.ullAvailPhys / 100 * pOptions->advanced.butteraugliCachePercent;
+        if (pOptions->advanced.butteraugliCacheSize > 0)
+            bytes = std::min<TUInt64>(bytes, TUInt64(pOptions->advanced.butteraugliCacheSize) << 20);
+        return size_t(bytes);
     }
 
     void TButteraugliStore::SetKeypoints(TImageDataPtr pImageData, const TView & gray)
@@ -536,7 +575,7 @@ namespace ad
         }
         // The two images of the pair being scored stay; the shared pointers
         // keep an evicted image alive while a thread still scores with it.
-        while (m_imageBytes > BUTTERAUGLI_IMAGE_CACHE_BYTES && m_uses.size() > 2)
+        while ((m_imageBytes > m_cacheBytes || MemoryLow()) && m_uses.size() > 2)
         {
             auto victim = m_images.find(m_uses.back());
             if (victim->second.image->counted)
@@ -599,7 +638,12 @@ namespace ad
     // Ignore frame width leaves: compared without the frame, not only
     // scored without it, since Butteraugli's wide filters carry a change in
     // the frame well into the picture. The score is the largest value of
-    // the difference map.
+    // the difference map. Two images of one working size have no reference
+    // by size, and Butteraugli hides a difference where the reference has
+    // detail, so its two directions give two scores: the higher is taken.
+    // One direction alone would have to be picked by something that says
+    // nothing about the pictures, such as the order of the files, and an
+    // edited picture could get the lower of its two scores.
     double TButteraugliStore::Compute(const TView & first, const TView & second, adTransformType transform) const
     {
         TView turned;
@@ -632,6 +676,8 @@ namespace ad
         const TView a = pReference->Region(fx, fy, w - fx, h - fy);
         const TView b = other.Region(fx, fy, w - fx, h - fy);
 
+        if (pReference == &reference)
+            return HigherScore(a, b);
         jxl::ImageF diffmap;
         if (!Diffmap(a, b, diffmap))
             return -1;
@@ -672,6 +718,7 @@ namespace ad
     {
         const TView * pOther; // the one that stays as it is
         TView warped; // the other one, on its pixels
+        bool reduced; // the larger one was area-reduced before the warp: the two differ in scale
         TBox box; // what both show, in other's pixels
     };
 
@@ -692,7 +739,8 @@ namespace ad
         TView reduced;
         const TView * pReference = &larger;
         const double scale = t.Scale();
-        if (scale > ALIGN_REDUCE_SCALE)
+        overlay.reduced = scale > ALIGN_REDUCE_SCALE;
+        if (overlay.reduced)
         {
             const size_t w = std::max<size_t>(8, size_t(larger.width / scale + 0.5));
             const size_t h = std::max<size_t>(8, size_t(larger.height / scale + 0.5));
@@ -735,6 +783,12 @@ namespace ad
         const TView b = overlay.pOther->Region(box.left, box.top, box.right, box.bottom);
         if (LocalColor(a, b) > BUTTERAUGLI_CANDIDATE_THRESHOLD)
             return -1;
+        // Two pictures at one scale have no reference by size, and which of
+        // them was warped hangs on a scale a hair over or under 1: the higher
+        // of the two directions, as in Compute. A larger one that was reduced
+        // is the reference, as there.
+        if (!overlay.reduced)
+            return HigherScore(a, b);
         jxl::ImageF diffmap;
         if (!Diffmap(a, b, diffmap))
             return -1;
