@@ -24,7 +24,7 @@ public sealed record Found(string First, string Second, double Difference, CoreD
     // both as 0.00.
     public bool IsIdentical => Difference < 0.00001;
 
-    public string DifferenceText => IsIdentical ? "0.00 (identical)" : Difference.ToString("0.##", CultureInfo.InvariantCulture);
+    public string DifferenceText => IsIdentical ? "0.00 (identical)" : Difference.ToString("0.###", CultureInfo.InvariantCulture);
 }
 
 /// <summary>Searches of a case's folder by AntiDupl.dll.</summary>
