@@ -142,6 +142,8 @@ namespace AntiDupl.NET.WinForms
         public string CoreOptionsForm_AlignedLevelLabeledComboBox_Level4;
         public string CoreOptionsForm_AlignedTimeLimitLabeledIntegerEdit_Text;
         public string CoreOptionsForm_UseLibJpegTurboCheckBox_Text;
+        public string CoreOptionsForm_ButteraugliCacheSizeLabeledIntegerEdit_Text;
+        public string CoreOptionsForm_ButteraugliCachePercentLabeledIntegerEdit_Text;
 
         public string CoreOptionsForm_HighlightTabPage_Text;
         public string CoreOptionsForm_HighlightDifferenceCheckBox_Text;

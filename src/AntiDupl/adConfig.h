@@ -124,11 +124,28 @@ namespace ad
     // like copies of one. At 400, a bright monitor, copies and other pictures
     // separate well on pairs judged by hand, dark ones included.
     const float BUTTERAUGLI_INTENSITY_TARGET = 400.0f;
-    // Images decoded at the working size are kept up to this many bytes.
-    const size_t BUTTERAUGLI_IMAGE_CACHE_BYTES = size_t(512) << 20;
+    // Images decoded at the working size are kept during a search, up to
+    // ButteraugliCachePercent of the memory free when it starts and, when
+    // ButteraugliCacheSize isn't 0, at most that many MB: an image compared
+    // with many others is decoded once while they fit.
+    const TInt32 BUTTERAUGLI_CACHE_SIZE_DEFAULT = 0; // no limit in MB
+    // The share of the free physical memory at the search's start the
+    // images may take, in percent (the advanced option
+    // ButteraugliCachePercent).
+    const TInt32 BUTTERAUGLI_CACHE_PERCENT_DEFAULT = 50;
+    const TInt32 BUTTERAUGLI_CACHE_PERCENT_MIN = 1;
+    const TInt32 BUTTERAUGLI_CACHE_PERCENT_MAX = 90;
+    // When Windows doesn't say how much memory is free.
+    const TInt32 BUTTERAUGLI_CACHE_SIZE_DEFAULT_FALLBACK = 512;
+    // Whatever the limits, the images give way while the free physical
+    // memory is under the smaller of these: others need it more.
+    const TUInt64 BUTTERAUGLI_FREE_MEMORY_MIN = TUInt64(1) << 30;
+    const TUInt64 BUTTERAUGLI_FREE_MEMORY_SHARE = 10; // percent of all
+    const TInt32 BUTTERAUGLI_CACHE_SIZE_MIN = 0;
+    const TInt32 BUTTERAUGLI_CACHE_SIZE_MAX = 99999;
     // Part of the stored scores' key: a change to how a score is computed
     // (the working images, the metric) makes the stored ones stale.
-    const TUInt32 BUTTERAUGLI_SCORE_VERSION = 2;
+    const TUInt32 BUTTERAUGLI_SCORE_VERSION = 3;
     // The aligned search (adAlign.h), at one of these levels: keypoints are
     // found on a grey copy of about area pixels, whatever the shape (a long
     // strip keeps a width to find corners in, which a limit on the longest
@@ -173,6 +190,12 @@ namespace ad
     // wait once Windows starts moving memory to the page file.
     const size_t ALIGN_MEMORY_RESERVE_BYTES = size_t(1) << 30;
     const double ALIGN_MEMORY_RESERVE_SHARE = 0.1; // of all the memory
+    // The decoded images' cache takes a share of the memory free, but gives
+    // it back when memory runs low (TButteraugliStore's MemoryLow): Auto
+    // leaves it no more than this, and the keypoints the rest. Counted
+    // whole, its default half of the memory free would leave the keypoints
+    // too little.
+    const size_t ALIGN_CACHE_FLOOR_BYTES = size_t(512) << 20;
     // Hits an image needs in the keypoint index, and the images a key may
     // hold before it says too little. A key that fills up stops counting, so
     // more entries find the crops of a picture a folder has many copies of,
@@ -191,7 +214,7 @@ namespace ad
     // bicubic sampling alone aliases as it shrinks.
     const double ALIGN_REDUCE_SCALE = 1.02;
     // Part of an aligned score's key, as BUTTERAUGLI_SCORE_VERSION is of all.
-    const TInt32 ALIGNED_SCORE_VERSION = 2;
+    const TInt32 ALIGNED_SCORE_VERSION = 3;
     // The pairs the aligned search finds no alignment for at a level are
     // kept, 8 bytes each, so that a search of the same files skips them:
     // nearly every pair is one, and matching them is most of the search.

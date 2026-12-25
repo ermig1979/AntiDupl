@@ -138,6 +138,7 @@ namespace ad
         TWorkImagePtr Image(TImageDataPtr pImageData);
         static const TView & Shown(const TWorkImage & image, const TBackground & background, TView & blend);
         TKey Key(TImageDataPtr pFirst, TImageDataPtr pSecond, adTransformType transform, TInt32 version, const TBackground & background) const;
+        static size_t CacheBytes(const TOptions * pOptions);
         void Decode(TImageDataPtr pImageData, TWorkImage & image) const;
         std::unique_ptr<TView> ToWorkImage(const TView & view) const;
         double Compute(const TView & first, const TView & second, adTransformType transform) const;
@@ -169,6 +170,7 @@ namespace ad
         std::unordered_map<TImageDataPtr, TCached> m_images;
         std::list<TImageDataPtr> m_uses; // the most recently used first
         size_t m_imageBytes;
+        const size_t m_cacheBytes;
         std::unordered_map<TKey, double, TKeyHash> m_scores;
         bool m_changed;
         // The pairs without an alignment as loaded, sorted, and read only
