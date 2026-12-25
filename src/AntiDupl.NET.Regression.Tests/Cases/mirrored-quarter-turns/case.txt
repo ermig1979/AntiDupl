@@ -1,0 +1,13 @@
+# Copies mirrored and turned by a quarter, one sorted before the picture and the
+# same one after it: the transform has to be right whichever file comes first,
+# with a saved image database too.
+known issue: some of these pairs get the transform of the other direction
+option transformedImage = true
+
+picture.png | mirrored-90.jpg | mirrored-270.jpg | z-mirrored-90.jpg : SquaredSum 0.4, SSIM 0.1, LocalColor 4, Butteraugli 7, ButteraugliAligned 7
+picture.png | mirrored-90.jpg : MirrorTurn_90
+picture.png | z-mirrored-90.jpg : MirrorTurn_90
+picture.png | mirrored-270.jpg : MirrorTurn_270
+mirrored-90.jpg | z-mirrored-90.jpg : identical
+mirrored-270.jpg | mirrored-90.jpg : Turn_180
+mirrored-270.jpg | z-mirrored-90.jpg : Turn_180

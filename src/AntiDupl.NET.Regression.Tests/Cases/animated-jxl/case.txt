@@ -1,0 +1,5 @@
+known issue: animations are compared by one frame alone, https://github.com/ermig1979/AntiDupl/pull/296
+
+animation.jxl | reencoded.jxl : identical
+animation.jxl | other-frames.jxl | still.jxl : not identical
+reencoded.jxl | other-frames.jxl | still.jxl : not identical
