@@ -1,0 +1,7 @@
+# A shape added to a picture, and a part of it in other colours. Squared sum
+# and SSIM find them with a higher difference than the copy, the other
+# algorithms must not find them.
+picture.png | copy.jpg : not identical, SquaredSum 0.3, SSIM 0.1, LocalColor 1.5, Butteraugli 6, ButteraugliAligned 6
+picture.png | shape-added.png : SquaredSum 1.5-3, SSIM 0.5-1.1, LocalColor no, Butteraugli no, ButteraugliAligned no
+picture.png | part-recoloured.png : SquaredSum 1.3-2.5, SSIM 0.4-0.9, LocalColor no, Butteraugli no, ButteraugliAligned no
+copy.jpg | shape-added.png | part-recoloured.png : not identical, LocalColor no, Butteraugli no, ButteraugliAligned no

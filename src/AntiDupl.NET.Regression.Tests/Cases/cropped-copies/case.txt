@@ -1,0 +1,3 @@
+# Only the aligned search finds a crop, or a picture with a border added.
+picture.jpg | cropped.jpg | on-a-new-canvas.jpg : SquaredSum no, SSIM no, LocalColor no, Butteraugli no, ButteraugliAligned 7
+another-picture.jpg | picture.jpg : no
