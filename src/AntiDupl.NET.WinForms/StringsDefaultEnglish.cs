@@ -282,6 +282,7 @@ namespace AntiDupl.NET.WinForms
             s.ResultsListView_Defect_Column_Text = "Defect type";
             s.ResultsListView_Transform_Column_Text = "Transformation";
             s.ResultsListView_Hint_Column_Text = "Hint";
+            s.ResultsListView_ColumnWidth_Text = "Width, px";
 
             s.ResultsListView_FileName_Column_Text = "Name";
             s.ResultsListView_FileDirectory_Column_Text = "In folder";
