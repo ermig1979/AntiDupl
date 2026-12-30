@@ -48,6 +48,34 @@ namespace ad
 		return false;
 	}
 
+	// The frames of an image sequence after the first, which the decoder
+	// has just given, with every frame's duration and the repetition count.
+	// bgra: the buffer the first frame was converted into.
+	static uint64_t HashOtherFrames(avifDecoder* decoder, avifRGBImage & bgra)
+	{
+		TFramesHash hash;
+		hash.AddValue(decoder->timescale);
+		hash.AddValue(uint64_t(int64_t(decoder->repetitionCount)));
+		hash.AddValue(decoder->imageTiming.durationInTimescales);
+		for (int i = 1; i < decoder->imageCount; ++i)
+		{
+			if (avifDecoderNextImage(decoder) == AVIF_RESULT_OK &&
+				decoder->image->width == bgra.width && decoder->image->height == bgra.height &&
+				avifImageYUVToRGB(decoder->image, &bgra) == AVIF_RESULT_OK)
+			{
+				hash.AddFrame(TView(bgra.width, bgra.height, bgra.rowBytes, TView::Bgra32, bgra.pixels));
+				hash.AddValue(decoder->imageTiming.durationInTimescales);
+			}
+			else
+			{
+				// A frame that cannot be read counts too: the file is still
+				// not a picture of one frame.
+				hash.AddValue(uint64_t(i));
+			}
+		}
+		return hash.Get();
+	}
+
 	TAvif* TAvif::Load(HGLOBAL hGlobal)
 	{
 		AD_FUNCTION_PERFORMANCE_TEST
@@ -111,7 +139,6 @@ namespace ad
 				return NULL;
 
 			}
-			::GlobalUnlock(hGlobal);
 
 			TView* pView_BGRA = new TView(bgra_image.width, bgra_image.height, bgra_image.rowBytes, TView::Bgra32, NULL);
 
@@ -123,6 +150,8 @@ namespace ad
 				pAvif = new TAvif();
 				pAvif->m_pView = pView_BGRA;
 				pAvif->m_format = TImage::Avif;
+				if (decoder->imageCount > 1)
+					pAvif->m_otherFramesHash = HashOtherFrames(decoder, bgra_image);
 			}
 			else
 			{
@@ -131,6 +160,8 @@ namespace ad
 
 			avifRGBImageFreePixels(&bgra_image);
 			avifDecoderDestroy(decoder);
+			// The decoder reads the file's memory for every frame.
+			::GlobalUnlock(hGlobal);
 			return pAvif;
 		}
 		return NULL;

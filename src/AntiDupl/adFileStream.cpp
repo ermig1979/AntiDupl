@@ -199,6 +199,14 @@ namespace ad
 			// colour thumbnail. The image is decoded again.
 			imageData.data->filled = false;
 		}
+		else if(m_version < 9 && (imageData.type == AD_IMAGE_GIF || imageData.type == AD_IMAGE_PNG ||
+			imageData.type == AD_IMAGE_TIFF || imageData.type == AD_IMAGE_AVIF || imageData.type == AD_IMAGE_JXL))
+		{
+			// Before version 9 the pixel hash covered one frame only: an
+			// animation had the hash of a still picture of that frame. The
+			// formats whose loaders read several frames are decoded again.
+			imageData.data->filled = false;
+		}
 	}
 
 	void TInputFileStream::Load(TResult & result) const

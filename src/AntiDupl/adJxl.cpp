@@ -69,6 +69,7 @@ namespace ad
 			if (JXL_DEC_SUCCESS !=
 				JxlDecoderSubscribeEvents(decoder.get(), JXL_DEC_BASIC_INFO |
 					JXL_DEC_COLOR_ENCODING |
+					JXL_DEC_FRAME |
 					JXL_DEC_FULL_IMAGE))
 			{
 #ifdef AD_LOGGER_ENABLE
@@ -87,10 +88,14 @@ namespace ad
 				return NULL;
 			}
 
-			JxlBasicInfo info;
+			JxlBasicInfo info = {};
 			JxlPixelFormat format = { 4, JXL_TYPE_UINT8, JXL_NATIVE_ENDIAN, 0 };
 			size_t xsize = 0, ysize = 0;
 			std::vector<uint8_t> pixels;
+			// An animation's frames, the one kept in the view among them,
+			// and their durations.
+			TFramesHash frames;
+			size_t frameCount = 0;
 
 			JxlDecoderSetInput(decoder.get(), data, data_size);
 			JxlDecoderCloseInput(decoder.get());
@@ -178,9 +183,20 @@ namespace ad
 						return NULL;
 					}
 				}
+				else if (status == JXL_DEC_FRAME)
+				{
+					JxlFrameHeader header;
+					if (info.have_animation && JXL_DEC_SUCCESS == JxlDecoderGetFrameHeader(decoder.get(), &header))
+						frames.AddValue(header.duration);
+				}
 				else if (status == JXL_DEC_FULL_IMAGE) {
-					// Nothing to do. Do not yet return. If the image is an animation, more
-					// full frames may be decoded. This example only keeps the last one.
+					// Do not yet return. If the image is an animation, more
+					// full frames may be decoded. Only the last one is kept.
+					if (info.have_animation)
+					{
+						frames.AddFrame(TView(xsize, ysize, xsize * 4, TView::Rgba32, pixels.data()));
+						++frameCount;
+					}
 				}
 				else if (status == JXL_DEC_SUCCESS) {
 					// All decoding successfully finished.
@@ -205,6 +221,13 @@ namespace ad
 				pJxl = new TJxl();
 				pJxl->m_pView = pView_RGBA;
 				pJxl->m_format = TImage::Jxl;
+				if (frameCount > 1)
+				{
+					frames.AddValue(info.animation.tps_numerator);
+					frames.AddValue(info.animation.tps_denominator);
+					frames.AddValue(info.animation.num_loops);
+					pJxl->m_otherFramesHash = frames.Get();
+				}
 			}
 			else
 			{

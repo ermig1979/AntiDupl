@@ -33,6 +33,37 @@ namespace ad
 
     //-------------------------------------------------------------------------
 
+    // One XXH3-64 over the pixels of one or more frames and over values
+    // such as their delays. Pixels go in as BGRA rows, the layout most
+    // decoders give; the others are converted row by row, so the same
+    // pixels hash the same whatever the file format.
+    class TFramesHash
+    {
+    public:
+        TFramesHash();
+        ~TFramesHash();
+
+        // With hideUnseen, the colour under fully transparent pixels counts
+        // as black: two images that differ only there show the same picture.
+        // False for a pixel format that is not hashed.
+        bool AddPixels(const TView & view, bool hideUnseen);
+        // A frame of a file of several: its size and its pixels as seen.
+        void AddFrame(const TView & view);
+        void AddBytes(const void * data, size_t size);
+        void AddValue(uint64_t value);
+        // 0 when nothing was added, and never 0 otherwise.
+        uint64_t Get() const;
+
+    private:
+        TFramesHash(const TFramesHash &);
+        TFramesHash & operator = (const TFramesHash &);
+
+        void * m_state;
+        bool m_empty;
+    };
+
+    //-------------------------------------------------------------------------
+
     class TImage
     {
     public:
@@ -68,7 +99,11 @@ namespace ad
 
         TFormat Format() const {return m_format;}
         TView* View() const {return m_pView;}
-        
+        // What a file of several frames holds besides the image in View():
+        // a hash of the other frames (an animation's, a TIFF's pages) and of
+        // the timing. 0 for a file of one image.
+        uint64_t OtherFramesHash() const {return m_otherFramesHash;}
+
         static TStrings Extensions(TFormat format);
         static TImage* Load(HGLOBAL hGlobal, const TOptions * opOptions);
         static TImage* Load(const TChar * fileName, const TOptions* pOptions);
@@ -81,6 +116,7 @@ namespace ad
         TView *m_pView;
         TFormat m_format;
 		TImageExif m_exifInfo;
+        uint64_t m_otherFramesHash;
     };
 }
 
