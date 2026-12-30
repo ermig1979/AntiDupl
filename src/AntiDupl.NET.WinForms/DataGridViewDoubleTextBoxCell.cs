@@ -35,9 +35,9 @@ namespace AntiDupl.NET.WinForms
     {
         const int PADDING = 3;
         const int SEPARATOR_WIDTH = 1;
-        const int LEFT_INTEND = 1;
+        const int LEFT_INTEND = 3;
         const int TOP_INTEND = 2;
-        const int RIGHT_INTEND = 1;
+        const int RIGHT_INTEND = 3;
 
         private Color m_separatorColor = ThemeColors.CellSeparator;
         private Color m_markerColor = ThemeColors.Worse;
@@ -118,54 +118,6 @@ namespace AntiDupl.NET.WinForms
 
             Pen separatorPen = new Pen(m_separatorColor);
             int separatorX = (cellBounds.Top + cellBounds.Bottom) / 2;
-            StringFormat format = new StringFormat();
-            format.Trimming = StringTrimming.EllipsisCharacter;
-            format.FormatFlags |= StringFormatFlags.NoWrap;
-
-            switch (cellStyle.Alignment)
-            {
-                case DataGridViewContentAlignment.BottomCenter:
-                    format.Alignment = StringAlignment.Center;
-                    format.LineAlignment = StringAlignment.Far;
-                    break;
-                case DataGridViewContentAlignment.BottomLeft:
-                    format.Alignment = StringAlignment.Near;
-                    format.LineAlignment = StringAlignment.Far;
-                    break;
-                case DataGridViewContentAlignment.BottomRight:
-                    format.Alignment = StringAlignment.Far;
-                    format.LineAlignment = StringAlignment.Far;
-                    break;
-                case DataGridViewContentAlignment.MiddleCenter:
-                    format.Alignment = StringAlignment.Center;
-                    format.LineAlignment = StringAlignment.Center;
-                    break;
-                case DataGridViewContentAlignment.MiddleLeft:
-                    format.Alignment = StringAlignment.Near;
-                    format.LineAlignment = StringAlignment.Center;
-                    break;
-                case DataGridViewContentAlignment.MiddleRight:
-                    format.Alignment = StringAlignment.Far;
-                    format.LineAlignment = StringAlignment.Center;
-                    break;
-                case DataGridViewContentAlignment.NotSet:
-                    format.Alignment = StringAlignment.Center;
-                    format.LineAlignment = StringAlignment.Center;
-                    break;
-                case DataGridViewContentAlignment.TopCenter:
-                    format.Alignment = StringAlignment.Center;
-                    format.LineAlignment = StringAlignment.Near;
-                    break;
-                case DataGridViewContentAlignment.TopLeft:
-                    format.Alignment = StringAlignment.Near;
-                    format.LineAlignment = StringAlignment.Near;
-                    break;
-                case DataGridViewContentAlignment.TopRight:
-                    format.Alignment = StringAlignment.Far;
-                    format.LineAlignment = StringAlignment.Near;
-                    break;
-            }
-
             Rectangle firstBounds = new Rectangle(
               cellBounds.Left + LEFT_INTEND, cellBounds.Top + TOP_INTEND,
               cellBounds.Width - LEFT_INTEND - RIGHT_INTEND, cellBounds.Height / 2 - TOP_INTEND);
@@ -174,23 +126,23 @@ namespace AntiDupl.NET.WinForms
               cellBounds.Left + LEFT_INTEND, separatorX + SEPARATOR_WIDTH + TOP_INTEND,
               cellBounds.Width - LEFT_INTEND - RIGHT_INTEND, cellBounds.Height / 2 - TOP_INTEND);
 
+            TextFormatFlags flags = TextFlags(cellStyle.Alignment);
             if (m_markType == MarkType.Both)
             {
                 // Diff-Highlighting: nur unterschiedliche Teile rot markieren
-                DrawTextWithDiff(graphics, firstBounds, m_first?.ToString() ?? "", m_second?.ToString() ?? "", cellStyle, format, ordinaryColor, markColor);
-                DrawTextWithDiff(graphics, secondBounds, m_second?.ToString() ?? "", m_first?.ToString() ?? "", cellStyle, format, ordinaryColor, markColor);
+                string first = m_first?.ToString() ?? "", second = m_second?.ToString() ?? "";
+                DrawMarkedText(graphics, firstBounds, first, DiffMarks(first, second), cellStyle.Font, flags, ordinaryColor, markColor);
+                DrawMarkedText(graphics, secondBounds, second, DiffMarks(second, first), cellStyle.Font, flags, ordinaryColor, markColor);
             }
             else if (firstMarks != null || secondMarks != null)
             {
-                DrawMarkedText(graphics, firstBounds, m_first.ToString(), firstMarks, cellStyle.Font, format, ordinaryColor, markColor);
-                DrawMarkedText(graphics, secondBounds, m_second.ToString(), secondMarks, cellStyle.Font, format, ordinaryColor, markColor);
+                DrawMarkedText(graphics, firstBounds, m_first.ToString(), firstMarks, cellStyle.Font, flags, ordinaryColor, markColor);
+                DrawMarkedText(graphics, secondBounds, m_second.ToString(), secondMarks, cellStyle.Font, flags, ordinaryColor, markColor);
             }
             else
             {
-                graphics.DrawString(m_first.ToString(), cellStyle.Font, new SolidBrush(firstColor),
-                  firstBounds, format);
-                graphics.DrawString(m_second.ToString(), cellStyle.Font, new SolidBrush(secondColor),
-                  secondBounds, format);
+                TextRenderer.DrawText(graphics, m_first.ToString(), cellStyle.Font, firstBounds, firstColor, flags);
+                TextRenderer.DrawText(graphics, m_second.ToString(), cellStyle.Font, secondBounds, secondColor, flags);
             };
 
             graphics.DrawLine(separatorPen, cellBounds.Left, separatorX, cellBounds.Right - 2, separatorX);
@@ -231,75 +183,110 @@ namespace AntiDupl.NET.WinForms
             return preferedSize;
         }
 
+        // The text is drawn with GDI (TextRenderer), as the list's other
+        // cells and its headers are. GDI+'s DrawString either blurs it (plain
+        // anti-aliasing) or spaces its letters unevenly (grid-fitted), and a
+        // TextRenderingHint set on the Graphics would also carry over to every
+        // cell the list paints after this one.
+        private static TextFormatFlags TextFlags(DataGridViewContentAlignment alignment)
+        {
+            TextFormatFlags flags = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine |
+                TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding;
+            switch (alignment)
+            {
+                case DataGridViewContentAlignment.TopCenter:
+                case DataGridViewContentAlignment.MiddleCenter:
+                case DataGridViewContentAlignment.BottomCenter:
+                case DataGridViewContentAlignment.NotSet:
+                    flags |= TextFormatFlags.HorizontalCenter;
+                    break;
+                case DataGridViewContentAlignment.TopRight:
+                case DataGridViewContentAlignment.MiddleRight:
+                case DataGridViewContentAlignment.BottomRight:
+                    flags |= TextFormatFlags.Right;
+                    break;
+            }
+            switch (alignment)
+            {
+                case DataGridViewContentAlignment.TopLeft:
+                case DataGridViewContentAlignment.TopCenter:
+                case DataGridViewContentAlignment.TopRight:
+                    break;
+                case DataGridViewContentAlignment.BottomLeft:
+                case DataGridViewContentAlignment.BottomCenter:
+                case DataGridViewContentAlignment.BottomRight:
+                    flags |= TextFormatFlags.Bottom;
+                    break;
+                default:
+                    flags |= TextFormatFlags.VerticalCenter;
+                    break;
+            }
+            return flags;
+        }
+
+        // The width of the text's first count characters, as GDI lays them out.
+        private static int PrefixWidth(Graphics g, string text, int count, Font font)
+        {
+            if (count <= 0)
+                return 0;
+            return TextRenderer.MeasureText(g, text.Substring(0, Math.Min(count, text.Length)), font, Size.Empty,
+                TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding).Width;
+        }
+
         // The same text drawn twice, each time clipped to its colour's parts,
         // so that it sits exactly where a plain line would.
         private static void DrawMarkedText(Graphics g, Rectangle bounds, string text, CharacterRange[] marks, Font font,
-            StringFormat format, Color ordinaryColor, Color markColor)
+            TextFormatFlags flags, Color ordinaryColor, Color markColor)
         {
-            using (SolidBrush ordinary = new SolidBrush(ordinaryColor))
-            using (SolidBrush mark = new SolidBrush(markColor))
+            if (marks == null || marks.Length == 0)
             {
-                if (marks == null || marks.Length == 0)
+                TextRenderer.DrawText(g, text, font, bounds, ordinaryColor, flags);
+                return;
+            }
+            int width = PrefixWidth(g, text, text.Length, font);
+            int left = bounds.Left;
+            if (width < bounds.Width)
+            {
+                if ((flags & TextFormatFlags.HorizontalCenter) != 0)
+                    left += (bounds.Width - width) / 2;
+                else if ((flags & TextFormatFlags.Right) != 0)
+                    left = bounds.Right - width;
+            }
+            // TextRenderer ignores the Graphics' clip unless told to keep it.
+            flags |= TextFormatFlags.PreserveGraphicsClipping;
+            using (Region marked = new Region())
+            using (Region whole = g.Clip)
+            {
+                marked.MakeEmpty();
+                foreach (CharacterRange range in marks)
                 {
-                    g.DrawString(text, font, ordinary, bounds, format);
-                    return;
+                    int x0 = left + PrefixWidth(g, text, range.First, font);
+                    int x1 = left + PrefixWidth(g, text, range.First + range.Length, font);
+                    marked.Union(new Rectangle(x0, bounds.Top, x1 - x0, bounds.Height));
                 }
-                format.SetMeasurableCharacterRanges(marks);
-                using (Region marked = new Region())
-                using (Region whole = g.Clip)
-                {
-                    marked.MakeEmpty();
-                    foreach (Region part in g.MeasureCharacterRanges(text, font, bounds, format))
-                        marked.Union(part);
-                    g.ExcludeClip(marked);
-                    g.DrawString(text, font, ordinary, bounds, format);
-                    g.Clip = whole;
-                    g.IntersectClip(marked);
-                    g.DrawString(text, font, mark, bounds, format);
-                    g.Clip = whole;
-                }
+                g.ExcludeClip(marked);
+                TextRenderer.DrawText(g, text, font, bounds, ordinaryColor, flags);
+                g.Clip = whole;
+                g.IntersectClip(marked);
+                TextRenderer.DrawText(g, text, font, bounds, markColor, flags);
+                g.Clip = whole;
             }
         }
 
-        private void DrawTextWithDiff(Graphics g, Rectangle bounds, string text, string otherText, DataGridViewCellStyle style,
-            StringFormat format, Color ordinaryColor, Color markColor)
+        // The parts of text that differ from otherText (BuildDiffSegments).
+        private static CharacterRange[] DiffMarks(string text, string otherText)
         {
             if (string.IsNullOrEmpty(text) || string.IsNullOrEmpty(otherText) || text == otherText)
+                return null;
+            List<CharacterRange> marks = new List<CharacterRange>();
+            int start = 0;
+            foreach (DiffSegment segment in BuildDiffSegments(text, otherText))
             {
-                g.DrawString(text ?? "", style.Font, new SolidBrush(ordinaryColor), bounds, format);
-                return;
+                if (segment.IsDifferent && !string.IsNullOrEmpty(segment.Text))
+                    marks.Add(new CharacterRange(start, segment.Text.Length));
+                start += segment.Text?.Length ?? 0;
             }
-
-            g.TextRenderingHint = TextRenderingHint.AntiAlias;
-
-            // StringFormat für präzise Messung ohne extra Padding
-            StringFormat measureFormat = StringFormat.GenericTypographic;
-            measureFormat.FormatFlags = StringFormatFlags.MeasureTrailingSpaces;
-
-            // Segmente mit Gleichheit-Status erstellen
-            var segments = BuildDiffSegments(text, otherText);
-
-            // Gesamtbreite für Ausrichtung berechnen
-            float totalWidth = g.MeasureString(text, style.Font, int.MaxValue, measureFormat).Width;
-            float x = bounds.Left;
-
-            if (format.Alignment == StringAlignment.Center)
-                x = bounds.Left + (bounds.Width - totalWidth) / 2f;
-            else if (format.Alignment == StringAlignment.Far)
-                x = bounds.Right - totalWidth;
-
-            float y = bounds.Top + (bounds.Height - style.Font.Height) / 2f;
-
-            // Alle Segmente nacheinander zeichnen
-            foreach (var segment in segments)
-            {
-                if (string.IsNullOrEmpty(segment.Text))
-                    continue;
-
-                Color color = segment.IsDifferent ? markColor : ordinaryColor;
-                g.DrawString(segment.Text, style.Font, new SolidBrush(color), x, y, measureFormat);
-                x += g.MeasureString(segment.Text, style.Font, int.MaxValue, measureFormat).Width;
-            }
+            return marks.ToArray();
         }
 
         public struct DiffSegment
