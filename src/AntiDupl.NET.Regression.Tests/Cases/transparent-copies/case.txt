@@ -1,0 +1,8 @@
+# The same picture with a transparent background, in the PNGs with other colours
+# in the invisible pixels, and as JPEG on white and on black.
+white-underneath.png | black-underneath.png : identical
+white-underneath.png | black-underneath.png | on-white.jpg : SquaredSum 0.4, SSIM 0.1, LocalColor 3
+white-underneath.png | black-underneath.png | on-black.jpg : SquaredSum 0.4, SSIM 0.1, LocalColor 3
+on-white.jpg | on-black.jpg : no
+plain-white.png | white-underneath.png : no
+plain-white.png | black-underneath.png : no

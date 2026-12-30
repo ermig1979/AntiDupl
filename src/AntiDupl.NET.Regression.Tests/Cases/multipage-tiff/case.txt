@@ -1,0 +1,5 @@
+known issue: TIFF files are compared by their first page alone, https://github.com/ermig1979/AntiDupl/pull/296
+
+two-pages.tif | reencoded.tif : identical
+two-pages.tif | other-second-page.tif : not identical
+reencoded.tif | other-second-page.tif : not identical

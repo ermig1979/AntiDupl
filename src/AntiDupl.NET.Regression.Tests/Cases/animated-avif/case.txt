@@ -1,0 +1,3 @@
+known issue: animations are compared by one frame alone, https://github.com/ermig1979/AntiDupl/pull/296
+
+animation.avif | other-frames.avif | still.png : not identical

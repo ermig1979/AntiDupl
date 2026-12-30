@@ -1,0 +1,5 @@
+known issue: animations are compared by one frame alone, https://github.com/ermig1979/AntiDupl/pull/296
+
+animation.gif | reencoded.gif : identical
+animation.gif | other-frames.gif | other-timing.gif | other-loop.gif | still.png : not identical
+reencoded.gif | other-frames.gif | other-timing.gif | other-loop.gif | still.png : not identical

@@ -1,0 +1,2 @@
+# One picture in lossless formats: the same pixels in every file.
+picture.png | same-file.png | picture.bmp | picture.tga | picture.tif | picture.webp | picture.jp2 | picture.jxl : identical

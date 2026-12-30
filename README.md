@@ -43,6 +43,8 @@ e.g. by using git:
 6. Start building AntiDupl.NET in Visual Studio.
 Depended libraries will be automatically loaded and built by vcpkg.
 
+Tests with small sets of images check what the search finds: [how to run them and add your own](src/AntiDupl.NET.Regression.Tests/README.md).
+
 Command line tool AntiDuplX
 ===========================
 There is a command line tool [AntiDuplX](https://github.com/ermig1979/AntiDuplX) to search for similar and damaged images. 

@@ -1,0 +1,8 @@
+# The transform turns the first file of a line into the second.
+option transformedImage = true
+
+picture.png | turned-90.jpg | turned-180.jpg | turned-270.jpg : not identical, SquaredSum 0.4, SSIM 0.1, LocalColor 4, Butteraugli 7, ButteraugliAligned 7
+picture.png | turned-90.jpg : Turn_90
+picture.png | turned-180.jpg : Turn_180
+picture.png | turned-270.jpg : Turn_270
+turned-90.jpg | turned-270.jpg : Turn_180

@@ -1,0 +1,2 @@
+# One picture in several lossy formats.
+picture.png | q90.jpg | q50.jpg | q75.webp | q60.avif | d2.jxl : not identical, SquaredSum 0.6, SSIM 0.1, LocalColor 4, Butteraugli 10, ButteraugliAligned 10

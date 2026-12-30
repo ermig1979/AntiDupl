@@ -1,0 +1,2 @@
+# One picture in several sizes, the largest made from the 400x300 one.
+800x600.jpg | 400x300.jpg | 267x200.png | blown-up-1000x750.jpg : not identical, SquaredSum 0.6, SSIM 0.1, LocalColor 3, Butteraugli 12, ButteraugliAligned 12

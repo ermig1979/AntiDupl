@@ -1,0 +1,6 @@
+option transformedImage = true
+
+picture.png | mirrored.jpg | mirrored-180.jpg : not identical, SquaredSum 0.4, SSIM 0.1, LocalColor 4, Butteraugli 7, ButteraugliAligned 7
+picture.png | mirrored.jpg : MirrorTurn_0
+picture.png | mirrored-180.jpg : MirrorTurn_180
+mirrored.jpg | mirrored-180.jpg : Turn_180
