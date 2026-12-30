@@ -29,6 +29,7 @@ using System.Drawing;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
+using System.Runtime.InteropServices;
 
 using AntiDupl.NET.Core;
 using AntiDupl.NET.Core.Original;
@@ -42,6 +43,7 @@ namespace AntiDupl.NET.WinForms
     {
         private ImagePreviewPanel m_firstImagePreviewPanel;
         private ImagePreviewPanel m_secondImagePreviewPanel;
+        private AnimationClock m_animationClock = new AnimationClock();
         private ToolStripButton m_deleteFirstButton;
         private ToolStripButton m_deleteSecondButton;
         private ToolStripButton m_renameFirstToSecondButton;
@@ -80,6 +82,8 @@ namespace AntiDupl.NET.WinForms
         {
             m_firstImagePreviewPanel = new ImagePreviewPanel(m_core, m_options, m_resultsListView, ImagePreviewPanel.Position.Top);
             m_secondImagePreviewPanel = new ImagePreviewPanel(m_core, m_options, m_resultsListView, ImagePreviewPanel.Position.Bottom);
+            m_firstImagePreviewPanel.SetAnimationClock(m_animationClock);
+            m_secondImagePreviewPanel.SetAnimationClock(m_animationClock);
 
             m_deleteFirstButton = InitFactory.ToolButton.Create("DeleteFirstVerticalButton", CoreDll.LocalActionType.DeleteFirst, OnButtonClicked);
             m_deleteSecondButton = InitFactory.ToolButton.Create("DeleteSecondVerticalButton", CoreDll.LocalActionType.DeleteSecond, OnButtonClicked);
@@ -147,8 +151,18 @@ namespace AntiDupl.NET.WinForms
         public void SetCurrentSearchResult(CoreResult currentSearchResult)
         {
             m_currentSearchResult = currentSearchResult;
-            m_firstImagePreviewPanel.SetResult(m_currentSearchResult);
-            m_secondImagePreviewPanel.SetResult(m_currentSearchResult);
+            // Each panel loads and paints its picture in turn: the hold keeps
+            // the first's animation from starting before the second's.
+            m_animationClock.Hold();
+            try
+            {
+                m_firstImagePreviewPanel.SetResult(m_currentSearchResult);
+                m_secondImagePreviewPanel.SetResult(m_currentSearchResult);
+            }
+            finally
+            {
+                m_animationClock.Release();
+            }
             SetDifference();
             SetHint(m_currentSearchResult.hint);
             UpdateNextAndPreviousButtonEnabling();
@@ -238,6 +252,22 @@ namespace AntiDupl.NET.WinForms
             m_openExternDiffImages2Button.Visible = !string.IsNullOrEmpty(m_options.imageDiff2ExecutablePath);
         }
 
+        [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr hWnd, int index);
+        [DllImport("user32.dll")] private static extern int SetWindowLong(IntPtr hWnd, int index, int value);
+        private const int GWL_EXSTYLE = -20;
+        private const int WS_EX_COMPOSITED = 0x02000000;
+
+        // The two panels are separate windows, and the screen took a new
+        // frame from the one painted second up to a refresh later than from
+        // the other. Painted as one picture, the layout shows both at once.
+        private static void PaintAsOne(Control layout)
+        {
+            if (layout.IsHandleCreated)
+                SetWindowLong(layout.Handle, GWL_EXSTYLE, GetWindowLong(layout.Handle, GWL_EXSTYLE) | WS_EX_COMPOSITED);
+            else
+                layout.HandleCreated += (sender, e) => PaintAsOne(layout);
+        }
+
         protected override void AddItems(ResultsOptions.ViewMode viewMode)
         {
             if (viewMode == ResultsOptions.ViewMode.VerticalPairTable)
@@ -268,6 +298,8 @@ namespace AntiDupl.NET.WinForms
                 m_renameFirstToSecondButton.Image = Resources.Images.Get("RenameFirstToSecondHorizontalButton");
                 m_renameSecondToFirstButton.Image = Resources.Images.Get("RenameSecondToFirstHorizontalButton");
             }
+
+            PaintAsOne(m_imageLayout);
 
             m_toolStrip.Items.Add(m_openBothImagesButton);
             m_toolStrip.Items.Add(m_openExternDiffImagesButton);

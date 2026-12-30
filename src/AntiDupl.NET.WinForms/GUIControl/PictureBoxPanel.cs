@@ -26,8 +26,10 @@ using System.Collections.Generic;
 using System.Text;
 using System.Windows.Forms;
 using System.Drawing;
+using System.Drawing.Imaging;
 using System.Diagnostics;
 using System.IO;
+using System.Threading.Tasks;
 
 using AntiDupl.NET.Core;
 using AntiDupl.NET.Core.Original;
@@ -58,7 +60,18 @@ namespace AntiDupl.NET.WinForms
             return m_bitmap; 
         } }
         private bool m_animationEnable = false;
-        private bool m_currentlyAnimating = false;
+
+        // The clock this panel's animation plays on: shared by the two
+        // panels of a pair, so that both play in step.
+        private AnimationClock m_clock = new AnimationClock();
+        // Null while the animation's frames are being decoded.
+        private AnimationFrames m_animation;
+        private int m_animationFrame;
+        private Bitmap m_scaledFrame;
+        private int m_scaledFrameIndex = -1;
+        // Counts the pictures loaded, so that frames decoded for a picture
+        // no longer shown are thrown away.
+        private int m_loadGeneration;
 
         private Bitmap m_originalBitmap;
         private Rectangle[] m_rectanglesOfDifferences;
@@ -123,12 +136,13 @@ namespace AntiDupl.NET.WinForms
                     {
                         try
                         {
-                            if (LoadFileToMemoryStream(ref m_memoryStream, m_currentImageInfo.path))
+                            byte[] file;
+                            if (LoadFileToMemoryStream(ref m_memoryStream, m_currentImageInfo.path, out file))
                             {
                                 m_bitmap = new Bitmap(m_memoryStream);
                                 m_animationEnable = ImageAnimator.CanAnimate(m_bitmap);
                                 if (m_animationEnable)
-                                    m_currentlyAnimating = false;
+                                    StartAnimation(file);
                             }
                             else
                             {
@@ -157,6 +171,13 @@ namespace AntiDupl.NET.WinForms
 
         private bool LoadFileToMemoryStream(ref MemoryStream memoryStream, string path)
         {
+            byte[] file;
+            return LoadFileToMemoryStream(ref memoryStream, path, out file);
+        }
+
+        private bool LoadFileToMemoryStream(ref MemoryStream memoryStream, string path, out byte[] file)
+        {
+            file = null;
             if (memoryStream != null)
             {
                 memoryStream.Close();
@@ -173,6 +194,7 @@ namespace AntiDupl.NET.WinForms
                     fileStream.Read(buffer, 0, buffer.Length);
                     fileStream.Close();
                     memoryStream = new MemoryStream(buffer);
+                    file = buffer;
                     return true;
                 }
                 catch
@@ -184,36 +206,137 @@ namespace AntiDupl.NET.WinForms
         }
 
 
-        private void AnimateImage()
+        /// <summary>Plays this panel's animation on the given clock, shared with other panels.</summary>
+        public void SetAnimationClock(AnimationClock clock)
         {
-            if (!m_currentlyAnimating)
+            m_clock.Remove(this);
+            m_clock = clock;
+            if (m_animationEnable)
             {
-                ImageAnimator.Animate(m_bitmap, new EventHandler(OnFrameChanged));
-                m_currentlyAnimating = true;
+                m_clock.Add(this);
+                m_clock.Ready();
             }
+        }
+
+        // The frames are decoded from a picture of their own, away from the
+        // window's thread, while this one shows the first frame; the clock
+        // starts once every panel on it is ready.
+        private void StartAnimation(byte[] file)
+        {
+            int generation = m_loadGeneration;
+            m_clock.Add(this);
+            Task.Run(() =>
+            {
+                using (MemoryStream stream = new MemoryStream(file))
+                using (Bitmap bitmap = new Bitmap(stream))
+                    return AnimationFrames.Read(bitmap);
+            }).ContinueWith(task =>
+            {
+                AnimationFrames animation = task.IsFaulted ? null : task.Result;
+                if (generation != m_loadGeneration || IsDisposed)
+                {
+                    animation?.Dispose();
+                    return;
+                }
+                if (animation == null)
+                {
+                    m_animationEnable = false;
+                    m_clock.Remove(this);
+                    return;
+                }
+                m_animation = animation;
+                m_animationFrame = 0;
+                m_clock.Ready();
+                Invalidate();
+            }, TaskScheduler.FromCurrentSynchronizationContext());
         }
 
         private void StopAnimate()
         {
             m_animationEnable = false;
-            ImageAnimator.StopAnimate(m_bitmap, new EventHandler(OnFrameChanged));
+            m_loadGeneration++;
+            m_clock.Remove(this);
+            m_animation?.Dispose();
+            m_animation = null;
+            m_animationFrame = 0;
+            m_scaledFrame?.Dispose();
+            m_scaledFrame = null;
+        }
+
+        internal bool AnimationReady { get { return m_animation != null; } }
+
+        /// <summary>
+        /// Makes ready the frame due this many milliseconds after the clock
+        /// started, scaled to the panel; true when it is another frame, which
+        /// the clock then paints.
+        /// </summary>
+        internal bool ShowAnimationAt(long ms)
+        {
+            if (m_animation == null)
+                return false;
+            int frame = m_animation.FrameAt(ms);
+            if (frame == m_animationFrame)
+                return false;
+            if (m_animation.Frames == null)
+            {
+                try
+                {
+                    m_bitmap.SelectActiveFrame(FrameDimension.Time, frame);
+                }
+                catch
+                {
+                    return false;
+                }
+            }
+            m_animationFrame = frame;
+            ScaleFrame();
+            return true;
+        }
+
+        private Image CurrentFrame
+        {
+            get { return m_animation != null && m_animation.Frames != null ? m_animation.Frames[m_animationFrame] : m_bitmap; }
+        }
+
+        // The panels of a pair are painted one after the other. Scaling a
+        // large frame while painting would put the second panel's new frame
+        // on the screen that much later than the first's, so each frame is
+        // scaled before the clock paints the panels, and painting copies it.
+        private void ScaleFrame()
+        {
+            Size size = m_bitmapRect.Size;
+            if (size.Width <= 0 || size.Height <= 0)
+                return;
+            if (m_scaledFrame == null || m_scaledFrame.Size != size)
+            {
+                m_scaledFrame?.Dispose();
+                m_scaledFrame = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);
+            }
+            using (Graphics graphics = Graphics.FromImage(m_scaledFrame))
+            {
+                graphics.Clear(Color.Transparent);
+                graphics.DrawImage(CurrentFrame, 0, 0, size.Width, size.Height);
+            }
+            m_scaledFrameIndex = m_animationFrame;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                StopAnimate();
+            base.Dispose(disposing);
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            if (m_animationEnable)
+            if (m_animation != null)
             {
-                try
-                {
-                    AnimateImage();
-                    ImageAnimator.UpdateFrames();
-                }
-                catch
-                {
-                    m_animationEnable = false;
-                }
+                if (m_scaledFrame == null || m_scaledFrame.Size != m_bitmapRect.Size || m_scaledFrameIndex != m_animationFrame)
+                    ScaleFrame();
+                if (m_scaledFrame != null)
+                    e.Graphics.DrawImage(m_scaledFrame, m_bitmapRect, new Rectangle(Point.Empty, m_scaledFrame.Size), GraphicsUnit.Pixel);
             }
-            if (m_bitmap != null)
+            else if (m_bitmap != null)
             {
                 e.Graphics.DrawImage(m_bitmap, m_bitmapRect);
             }
@@ -224,11 +347,6 @@ namespace AntiDupl.NET.WinForms
                 if (m_nextBitmap != null)
                     e.Graphics.DrawImage(m_nextBitmap, m_nextBitmapRect);
             }
-        }
-
-        private void OnFrameChanged(object sender, EventArgs e)
-        {
-            Invalidate();
         }
 
         private void OnImageDoubleClicked(object sender, System.EventArgs e)
