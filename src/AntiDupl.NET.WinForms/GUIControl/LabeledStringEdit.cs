@@ -74,29 +74,18 @@ namespace AntiDupl.NET.WinForms
             m_textBox.Padding = new Padding(0, 0, 0, 0);
             m_textBox.Margin = new Padding(0, 0, 0, 0);
             m_textBox.Multiline = false;
-            m_textBox.KeyUp += new KeyEventHandler(OnTextBoxKeyUp);
+            // TextChanged rather than a key event: text pasted or cut with
+            // the mouse is a change too.
+            m_textBox.TextChanged += new EventHandler(OnTextBoxTextChanged);
             Controls.Add(ThemeColors.Framed(m_textBox), 0, 2);
         }
 
-        private void OnTextBoxKeyUp(object sender, KeyEventArgs e)
+        private void OnTextBoxTextChanged(object sender, EventArgs e)
         {
             string old = m_text;
-
-            try
-            {
-                m_text = m_textBox.Text;
-            }
-            catch (System.Exception)
-            {
-                m_text = old;
-            }
-
+            m_text = m_textBox.Text;
             if (old != m_text && m_textChangedHandler != null)
-            {
                 m_textChangedHandler(sender, e);
-            }
-
-            m_textBox.Text = m_text;
         }
     }
 }

@@ -63,6 +63,10 @@ namespace ad
         void FreeAll();
         bool ClearTemporaryFiles(bool permanent);
 
+        // Whether a file name is one a deleted file is kept under until
+        // the undo queue lets it go.
+        static bool IsTemporaryName(const TString &name);
+
     private:
         TString GetUniquePath(const TPath &path);
         bool ClearTemporaryFile(TRecord *pRecord, bool permanent);

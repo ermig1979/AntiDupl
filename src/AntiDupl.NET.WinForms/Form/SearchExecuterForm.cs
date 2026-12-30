@@ -53,6 +53,10 @@ namespace AntiDupl.NET.WinForms
             Finish
         }
         State m_state = State.Start;
+        // The Stop button's stop, as against the core's own at the results
+        // limit: the state moves on past Stopped once the search returns.
+        private volatile bool m_stoppedByUser;
+        private bool m_resultLimitReached;
 
         private CoreLib m_core;
         private Options m_options;
@@ -161,6 +165,10 @@ namespace AntiDupl.NET.WinForms
             }
             m_state = State.Search;
             m_core.Search();
+            // The core stops the search, without a word, once the results
+            // reach the limit: what it has not compared yet goes unlisted.
+            m_resultLimitReached = !m_stoppedByUser &&
+                m_core.GetResultSize() >= (uint)m_coreOptions.advancedOptions.resultCountMax;
             m_state = State.SetGroup;
             m_core.ApplyToResult(CoreDll.GlobalActionType.SetGroup);
             m_state = State.SetHint;
@@ -184,6 +192,15 @@ namespace AntiDupl.NET.WinForms
             searchThread.Start();
             m_stopButton.Enabled = true;
             ShowDialog();
+            // After the progress window has gone, over the results.
+            if (m_resultLimitReached)
+            {
+                Strings s = Resources.Strings.Current;
+                MessageBox.Show(m_mainForm, string.Format(s.SearchExecuterForm_ResultLimitMessage,
+                    m_coreOptions.advancedOptions.resultCountMax, s.CoreOptionsForm_Text,
+                    s.CoreOptionsForm_AdvancedTabPage_Text, s.CoreOptionsForm_ResultCountMaxLabeledIntegerEdit_Text),
+                    Resources.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
 
         void TimerCallback(Object obj, EventArgs eventArgs)
@@ -346,6 +363,7 @@ namespace AntiDupl.NET.WinForms
         {
             if(m_state == State.Search)
             {
+                m_stoppedByUser = true;
                 m_core.Stop();
                 m_state = State.Stopped;
                 m_stopButton.Enabled = false;

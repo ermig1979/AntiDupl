@@ -878,21 +878,40 @@ namespace ad
 
         const size_t side = pFirst->data->side;
         uint64_t correlationSum = 0;
-        SimdCorrelationSum(pFirst->data->main, side, pSecond->data->main, side, side, side, &correlationSum);
+        uint64_t sum1 = pFirst->data->sum, sum2 = pSecond->data->sum;
+        uint64_t squareSum1 = pFirst->data->sumSquare, squareSum2 = pSecond->data->sumSquare;
+        size_t count = pFirst->data->size;
+        if(m_pOptions->advanced.ignoreFrameWidth > 0)
+        {
+            // Only the square inside the ignored frame, as the other
+            // algorithms compare: the stored sums cover the whole plane.
+            const size_t frame = m_pOptions->GetIgnoreWidthFrame();
+            const size_t inner = side - 2*frame;
+            const TUInt8 *pFirstInner = pFirst->data->main + frame*side + frame;
+            const TUInt8 *pSecondInner = pSecond->data->main + frame*side + frame;
+            SimdCorrelationSum(pFirstInner, side, pSecondInner, side, inner, inner, &correlationSum);
+            SimdValueSum(pFirstInner, side, inner, inner, &sum1);
+            SimdValueSum(pSecondInner, side, inner, inner, &sum2);
+            SimdSquareSum(pFirstInner, side, inner, inner, &squareSum1);
+            SimdSquareSum(pSecondInner, side, inner, inner, &squareSum2);
+            count = inner*inner;
+        }
+        else
+            SimdCorrelationSum(pFirst->data->main, side, pSecond->data->main, side, side, side, &correlationSum);
 
         double difference;
         // Sum(a*b) == Sum(a*a) == Sum(b*b) only for equal planes, since then
         // Sum((a-b)^2) is 0. The integer test makes equal planes exactly 0,
         // which floating point rounding (and /fp:fast) cannot promise.
-        if (correlationSum == pFirst->data->sumSquare && correlationSum == pSecond->data->sumSquare)
+        if (correlationSum == squareSum1 && correlationSum == squareSum2)
             difference = 0;
         else
         {
-            const double n = double(pFirst->data->size);
-            const double average1 = double(pFirst->data->sum) / n;
-            const double average2 = double(pSecond->data->sum) / n;
-            const double variance1 = double(pFirst->data->sumSquare) / n - average1 * average1;
-            const double variance2 = double(pSecond->data->sumSquare) / n - average2 * average2;
+            const double n = double(count);
+            const double average1 = double(sum1) / n;
+            const double average2 = double(sum2) / n;
+            const double variance1 = double(squareSum1) / n - average1 * average1;
+            const double variance2 = double(squareSum2) / n - average2 * average2;
             const double covariance = double(correlationSum) / n - average1 * average2;
             const double ssim = (2 * average1 * average2 + C1) * (2 * covariance + C2) /
                 ((average1 * average1 + average2 * average2 + C1) * (variance1 + variance2 + C2));
@@ -926,7 +945,7 @@ namespace ad
         size_t compared = 0;
         for(size_t p = 0; p < size; ++p)
         {
-            if((aOpaque && !aOpaque[p]) || (bOpaque && !bOpaque[p]))
+            if((aOpaque && !aOpaque[p]) || (bOpaque && !bOpaque[p]) || (m_pMask && m_pMask[p] != FRAME_MASK_INDEX))
                 continue;
             sum1 += a[p];
             sum2 += b[p];
