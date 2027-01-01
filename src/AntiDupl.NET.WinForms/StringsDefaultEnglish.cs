@@ -321,6 +321,19 @@ namespace AntiDupl.NET.WinForms
             s.ResultsListViewContextMenu_MoveSecondToFirstButton_ToolTipText = "Move second pictures to the first pictures in selected results";
             s.ResultsListViewContextMenu_MistakeItem_Text = "Mark selected results as a mistakes";
             s.ResultsListViewContextMenu_PerformHintItem_Text = "Process selected results automatically";
+            s.ResultsListViewContextMenu_RemovalCategoryItem_Text = "Remove smaller files of category \"{0}\"";
+            s.ResultsListViewContextMenu_RemovalCategorySummary_Title = "Removal category";
+            s.ResultsListViewContextMenu_RemovalCategorySummary_Text = "Category \"{0}\": {1} file(s) removed, {2} skipped/failed.";
+            s.ResultsListViewContextMenu_RemovalCategoryFailures_Text = "Skipped/failed items:";
+            s.ResultsListViewContextMenu_CustomRemovalCategoryItem_Text = "Remove smaller files of category...";
+            s.RemovalCategoryForm_Text = "Remove smaller files of category";
+            s.RemovalCategoryForm_Name_Text = "Name:";
+            s.RemovalCategoryForm_Pattern_Text = "Pattern:";
+            s.RemovalCategoryForm_IgnoreCase_Text = "Ignore case";
+            s.RemovalCategoryForm_Hint_Text = "The pattern is a regular expression matched against the file name. Plain text matches any file name containing it.";
+            s.RemovalCategoryForm_EmptyName_Text = "The category name must not be empty.";
+            s.RemovalCategoryForm_EmptyPattern_Text = "The pattern must not be empty.";
+            s.RemovalCategoryForm_InvalidPattern_Text = "The pattern is not a valid regular expression: {0}";
 
             s.MainStatusStrip_TotalLabel_Text = "Total: ";
             s.MainStatusStrip_CurrentLabel_Text = "Current: ";

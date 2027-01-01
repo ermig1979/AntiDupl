@@ -324,6 +324,19 @@ namespace AntiDupl.NET.WinForms
         public string ResultsListViewContextMenu_MoveSecondToFirstButton_ToolTipText;
         public string ResultsListViewContextMenu_MistakeItem_Text;
         public string ResultsListViewContextMenu_PerformHintItem_Text;
+        public string ResultsListViewContextMenu_RemovalCategoryItem_Text;
+        public string ResultsListViewContextMenu_RemovalCategorySummary_Title;
+        public string ResultsListViewContextMenu_RemovalCategorySummary_Text;
+        public string ResultsListViewContextMenu_RemovalCategoryFailures_Text;
+        public string ResultsListViewContextMenu_CustomRemovalCategoryItem_Text;
+        public string RemovalCategoryForm_Text;
+        public string RemovalCategoryForm_Name_Text;
+        public string RemovalCategoryForm_Pattern_Text;
+        public string RemovalCategoryForm_IgnoreCase_Text;
+        public string RemovalCategoryForm_Hint_Text;
+        public string RemovalCategoryForm_EmptyName_Text;
+        public string RemovalCategoryForm_EmptyPattern_Text;
+        public string RemovalCategoryForm_InvalidPattern_Text;
 
         public string MainStatusStrip_TotalLabel_Text;
         public string MainStatusStrip_CurrentLabel_Text;

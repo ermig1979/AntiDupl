@@ -460,6 +460,7 @@ namespace AntiDupl.NET.WinForms
 
         static public class Logs
         {
+            static public string RemovalCategory { get { return string.Format("{0}{1}removal-category.log", Resources.UserPath, System.IO.Path.DirectorySeparatorChar); } }
             static public string Performance { get { return string.Format("{0}\\performance.txt", Resources.UserPath); } }
         }
     }

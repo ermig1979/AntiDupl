@@ -321,6 +321,19 @@ namespace AntiDupl.NET.WinForms
             s.ResultsListViewContextMenu_MoveSecondToFirstButton_ToolTipText = "Переместить вторые картинки к первыми в выделенных результатах";
             s.ResultsListViewContextMenu_MistakeItem_Text = "Пометить выделенные результаты как ошибочные";
             s.ResultsListViewContextMenu_PerformHintItem_Text = "Автоматически обработать выделенные результаты";
+            s.ResultsListViewContextMenu_RemovalCategoryItem_Text = "Удалить меньшие файлы категории \"{0}\"";
+            s.ResultsListViewContextMenu_RemovalCategorySummary_Title = "Категория удаления";
+            s.ResultsListViewContextMenu_RemovalCategorySummary_Text = "Категория \"{0}\": удалено файлов — {1}, пропущено/ошибок — {2}.";
+            s.ResultsListViewContextMenu_RemovalCategoryFailures_Text = "Пропущенные/неудачные элементы:";
+            s.ResultsListViewContextMenu_CustomRemovalCategoryItem_Text = "Удалить меньшие файлы категории...";
+            s.RemovalCategoryForm_Text = "Удалить меньшие файлы категории";
+            s.RemovalCategoryForm_Name_Text = "Имя:";
+            s.RemovalCategoryForm_Pattern_Text = "Шаблон:";
+            s.RemovalCategoryForm_IgnoreCase_Text = "Игнорировать регистр";
+            s.RemovalCategoryForm_Hint_Text = "Шаблон — регулярное выражение для имени файла. Простой текст соответствует именам файлов, содержащим его.";
+            s.RemovalCategoryForm_EmptyName_Text = "Имя категории не должно быть пустым.";
+            s.RemovalCategoryForm_EmptyPattern_Text = "Шаблон не должен быть пустым.";
+            s.RemovalCategoryForm_InvalidPattern_Text = "Шаблон не является корректным регулярным выражением: {0}";
 
             s.MainStatusStrip_TotalLabel_Text = "Всего: ";
             s.MainStatusStrip_CurrentLabel_Text = "Текущий: ";

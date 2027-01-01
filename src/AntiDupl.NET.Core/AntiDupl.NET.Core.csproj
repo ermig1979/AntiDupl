@@ -72,9 +72,10 @@
 	</ItemGroup>
 
   <Target Name="GenerateSources" BeforeTargets="BeforeBuild">
-    <Exec Command="&quot;$(SolutionDir)\Antidupl.NET.Core\External.cmd&quot; &quot;$(SolutionDir)\Antidupl.NET.Core&quot;" />
+    <Exec Command="&quot;$(MSBuildProjectDirectory)\External.cmd&quot; &quot;$(MSBuildProjectDirectory)&quot;" />
     <ItemGroup>
-       <Compile Include="$(SolutionDir)\Antidupl.NET.Core\External.cs" />
+       <Compile Remove="External.cs" />
+       <Compile Include="External.cs" />
     </ItemGroup>
   </Target>
 </Project>
