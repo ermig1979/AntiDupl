@@ -1,9 +1,7 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
-    <ClCompile Include="adAlign.cpp" />
     <ClCompile Include="adBlurringDetector.cpp" />
-    <ClCompile Include="adButteraugli.cpp" />
     <ClCompile Include="adDataCollector.cpp" />
     <ClCompile Include="adDump.cpp" />
     <ClCompile Include="adDuplResultFilter.cpp" />
@@ -80,9 +78,7 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="adAlign.h" />
     <ClInclude Include="adBlurringDetector.h" />
-    <ClInclude Include="adButteraugli.h" />
     <ClInclude Include="adConfig.h" />
     <ClInclude Include="adDataCollector.h" />
     <ClInclude Include="adDump.h" />

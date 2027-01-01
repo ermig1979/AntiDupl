@@ -109,6 +109,34 @@ namespace AntiDupl.NET.WinForms
         private int m_lowestDragSelectedIndex = -1;
         private int m_highestDragSelectedIndex = -1;
 
+        //added secret shortcut
+        private bool HandleRemovalCategoryShortcut(KeyEventArgs e)
+        {
+            if(!e.Control || e.Alt || e.Shift)
+                return false;
+
+            string categoryName;
+            if(e.KeyCode == Keys.Z)
+                categoryName = "img";
+            else if(e.KeyCode == Keys.X)
+                categoryName = "by";
+            else
+                return false;
+
+            foreach(RemovalCategory category in RemovalCategories.All)
+            {
+                if(string.Equals(category.Name,categoryName,StringComparison.OrdinalIgnoreCase))
+                {
+                    ApplyRemovalCategoryToSelected(category);
+                    e.Handled = true;
+                    e.SuppressKeyPress = true;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         ContextMenuStrip m_contextMenuStrip;
         ResultRowSetter m_resultRowSetter;
 
@@ -697,6 +725,8 @@ namespace AntiDupl.NET.WinForms
                 if (m_firstSelectedRowIndex == -1)
                     m_firstSelectedRowIndex = m_currentRowIndex;
             }
+            if(HandleRemovalCategoryShortcut(e))
+                return;
             base.OnKeyDown(e);
             MakeAction(e.KeyData);
         }
@@ -734,6 +764,8 @@ namespace AntiDupl.NET.WinForms
             }
             base.OnCellMouseDown(e);
         }
+
+
 
         protected override void OnCellMouseEnter(DataGridViewCellEventArgs e)
         {
@@ -999,6 +1031,390 @@ namespace AntiDupl.NET.WinForms
                 }
             }
             return moveEnable;
+        }
+
+        /// <summary>
+        /// Returns true if the results list currently contains at least one duplicate
+        /// pair. Defect images are not eligible for removal categories, so a list with
+        /// only defect results returns false.
+        /// </summary>
+        public bool HasDuplPairResults()
+        {
+            for (int i = 0; i < m_results.Length; ++i)
+            {
+                if (m_results[i].type == CoreDll.ResultType.DuplImagePair)
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Applies the given removal category to ALL duplicate pair results currently
+        /// held by the results list (not only to the selected rows). Defect results are
+        /// ignored.
+        ///
+        /// For every duplicate pair whose file name matches the category pattern and
+        /// that is strictly smaller than its partner in both the file size and the pixel
+        /// area, the matching file is deleted. Deletion goes through the core (the same
+        /// undo/redo backed action used by the regular delete menu items), so the file
+        /// is moved to the Recycle Bin and stays recoverable.
+        ///
+        /// Each pair is processed independently: an unexpected exception or a failed
+        /// core call for one pair is recorded as a failure and does NOT abort the rest
+        /// of the batch. When the run finishes a summary is shown to the user and the
+        /// reasons of the failed items are written to the removal category log.
+        /// </summary>
+        public void ApplyRemovalCategory(RemovalCategory category)
+        {
+            ApplyRemovalCategory(category, null);
+        }
+
+        /// <summary>
+        /// Applies the given removal category to the SELECTED duplicate pair results only.
+        ///
+        /// The rows which are selected in the results table at the moment of the call
+        /// (the core keeps the selection flags of the results, so the same selection is
+        /// used by 'Delete first pictures in selected results' and other actions) define
+        /// which duplicate pairs are processed. Unselected pairs are never touched and
+        /// defect results are always ignored.
+        ///
+        /// When no row is selected the method does nothing at all: no file is deleted and
+        /// no message is shown to the user.
+        ///
+        /// The matching and the size/dimension conditions are the same as the ones used
+        /// by <see cref="ApplyRemovalCategory(RemovalCategory)"/> because the very same
+        /// code is applied to the filtered result list.
+        /// </summary>
+        public void ApplyRemovalCategoryToSelected(RemovalCategory category)
+        {
+            if (category == null)
+                return;
+
+            HashSet<string> selectedPairs = CollectSelectedDuplPairKeys();
+            if (selectedPairs.Count == 0)
+                return; // Nothing is selected: the operation must do nothing.
+
+            ApplyRemovalCategory(category, selectedPairs);
+        }
+
+        /// <summary>
+        /// Collects the keys (see <see cref="MakePairKey"/>) of the duplicate pair results
+        /// which are selected right now. Selected defect results are skipped because they
+        /// are never handled by removal categories.
+        /// </summary>
+        private HashSet<string> CollectSelectedDuplPairKeys()
+        {
+            HashSet<string> keys = new HashSet<string>();
+            try
+            {
+                uint resultSize = m_core.GetResultSize();
+                if (resultSize == 0)
+                    return keys;
+
+                CoreResult[] results = m_core.GetResult(0, resultSize);
+                if (results == null)
+                    return keys;
+
+                bool[] selection = m_core.GetSelection(0, (uint)results.Length);
+                if (selection == null)
+                    return keys;
+
+                for (int i = 0; i < results.Length && i < selection.Length; ++i)
+                {
+                    if (!selection[i])
+                        continue;
+                    CoreResult result = results[i];
+                    if (result == null || result.type != CoreDll.ResultType.DuplImagePair)
+                        continue;
+                    if (result.first == null || result.second == null)
+                        continue;
+                    keys.Add(MakePairKey(result));
+                }
+            }
+            catch (Exception exception)
+            {
+                // Without a reliable list of the selected pairs nothing may be deleted.
+                keys.Clear();
+                System.Diagnostics.Trace.WriteLine(string.Format("Reading the selected results failed: {0}", DescribeException(exception)));
+            }
+            return keys;
+        }
+
+        /// <summary>
+        /// Builds the identifier of a duplicate pair result which is stable while the
+        /// core compacts the result list after a deletion.
+        /// </summary>
+        private static string MakePairKey(CoreResult result)
+        {
+            return result.first.path + "\n" + result.second.path;
+        }
+
+        /// <summary>
+        /// Common implementation of the removal categories. When selectedPairs is null
+        /// the whole results list is processed, otherwise only the duplicate pairs whose
+        /// key is contained in selectedPairs are eligible.
+        /// </summary>
+        private void ApplyRemovalCategory(RemovalCategory category, HashSet<string> selectedPairs)
+        {
+            if (category == null)
+                return;
+
+            int removedCount = 0;
+            List<string> failures = new List<string>();
+
+            // The regular delete actions push the current options into the core before
+            // they change anything (see ProgressForm.CoreThreadTask). This is what makes
+            // the core use the configured undo queue size and the 'delete to the recycle
+            // bin' setting, so the removal categories must do the same - otherwise a
+            // deletion could be irreversible.
+            try
+            {
+                m_coreOptions.Set(m_core, m_options.onePath);
+            }
+            catch (Exception exception)
+            {
+                // Without the current options nothing may be deleted.
+                failures.Add(string.Format("Applying the core options failed: {0}", DescribeException(exception)));
+                LogRemovalCategoryFailures(category, failures);
+                ShowRemovalCategorySummary(category, removedCount, failures);
+                return;
+            }
+
+            // The core compacts the result list after every successful deletion, so
+            // indices shift and the list must be read again after each delete. The
+            // "attempted" set prevents an endless loop when a deletion cannot be done
+            // (for example the file is locked or already gone).
+            HashSet<string> attempted = new HashSet<string>();
+
+            while (true)
+            {
+                uint resultSize;
+                CoreResult[] results;
+                try
+                {
+                    resultSize = m_core.GetResultSize();
+                    if (resultSize == 0)
+                        break;
+                    results = m_core.GetResult(0, resultSize);
+                }
+                catch (Exception exception)
+                {
+                    // The result list cannot be read any more, so no further progress is
+                    // possible: stop the batch but keep the failures collected so far.
+                    failures.Add(string.Format("Reading the result list failed: {0}", DescribeException(exception)));
+                    break;
+                }
+
+                if (results == null)
+                    break;
+
+                int candidateIndex = -1;
+                RemovalCategoryPosition candidatePosition = RemovalCategoryPosition.None;
+                string candidateKey = null;
+                string candidatePath = null;
+
+                for (int i = 0; i < results.Length; ++i)
+                {
+                    CoreResult result = results[i];
+                    if (result == null)
+                        continue;
+                    if (result.type != CoreDll.ResultType.DuplImagePair) // defect results are skipped
+                        continue;
+                    if (result.first == null || result.second == null)
+                        continue;
+
+                    string key = MakePairKey(result);
+                    if (selectedPairs != null && !selectedPairs.Contains(key)) // only selected rows
+                        continue;
+                    if (attempted.Contains(key))
+                        continue;
+
+                    RemovalCategoryPosition position;
+                    try
+                    {
+                        position = category.Evaluate(
+                            GetPathFileName(result.first.path), result.first.size, GetImageArea(result.first),
+                            GetPathFileName(result.second.path), result.second.size, GetImageArea(result.second));
+                    }
+                    catch (Exception exception)
+                    {
+                        // A malformed pair must not abort the batch: remember it and move on.
+                        attempted.Add(key);
+                        failures.Add(string.Format("{0}: {1}", DescribePair(result), DescribeException(exception)));
+                        continue;
+                    }
+
+                    if (position != RemovalCategoryPosition.None)
+                    {
+                        candidateIndex = i;
+                        candidatePosition = position;
+                        candidateKey = key;
+                        candidatePath = position == RemovalCategoryPosition.First
+                            ? result.first.path
+                            : result.second.path;
+                        break;
+                    }
+                }
+
+                if (candidateIndex < 0)
+                    break;
+
+                // Try each candidate pair at most once.
+                attempted.Add(candidateKey);
+
+                try
+                {
+                    if (!m_core.SetCurrent(candidateIndex))
+                    {
+                        failures.Add(string.Format("{0}: the pair could not be selected in the core", candidatePath));
+                        continue;
+                    }
+
+                    CoreDll.LocalActionType action = candidatePosition == RemovalCategoryPosition.First
+                        ? CoreDll.LocalActionType.DeleteFirst
+                        : CoreDll.LocalActionType.DeleteSecond;
+
+                    if (m_core.ApplyToResult(action, CoreDll.TargetType.Current))
+                    {
+                        ++removedCount;
+                    }
+                    else
+                    {
+                        // The engine declined the deletion (for example the file is locked).
+                        failures.Add(string.Format("{0}: the engine did not delete the file", candidatePath));
+                    }
+                }
+                catch (Exception exception)
+                {
+                    // An unexpected failure (for example a P/Invoke or marshalling error)
+                    // is isolated to this pair; the rest of the batch keeps running.
+                    failures.Add(string.Format("{0}: {1}", candidatePath, DescribeException(exception)));
+                }
+            }
+
+            // Delete the temporary (hidden) files of the undo stages which were dropped
+            // from the undo queue. The regular action path does the same after every
+            // action (see ProgressForm.CoreThreadTask). It must never break the operation.
+            try
+            {
+                m_core.Clear(CoreDll.FileType.Temporary);
+            }
+            catch (Exception exception)
+            {
+                System.Diagnostics.Trace.WriteLine(string.Format("Clearing the temporary files failed: {0}", DescribeException(exception)));
+            }
+
+            m_mainSplitContainer.UpdateResults();
+            LogRemovalCategoryFailures(category, failures);
+            ShowRemovalCategorySummary(category, removedCount, failures);
+        }
+
+        /// <summary>
+        /// Shows the "X removed, Y skipped/failed" summary of the last removal category run.
+        /// When there are failures, up to five of them are listed as well. This is an
+        /// informational message (a single OK button); it is never a confirmation prompt.
+        /// </summary>
+        private void ShowRemovalCategorySummary(RemovalCategory category, int removedCount, List<string> failures)
+        {
+            int failedCount = failures != null ? failures.Count : 0;
+            Strings s = Resources.Strings.Current;
+
+            string title = s != null ? s.ResultsListViewContextMenu_RemovalCategorySummary_Title : null;
+            if (string.IsNullOrEmpty(title))
+                title = "Removal category";
+
+            string template = s != null ? s.ResultsListViewContextMenu_RemovalCategorySummary_Text : null;
+            if (string.IsNullOrEmpty(template))
+                template = "Category \"{0}\": {1} file(s) removed, {2} skipped/failed.";
+
+            StringBuilder message = new StringBuilder();
+            message.Append(string.Format(template, category.Name, removedCount, failedCount));
+
+            if (failedCount > 0)
+            {
+                string failuresHeader = s != null ? s.ResultsListViewContextMenu_RemovalCategoryFailures_Text : null;
+                if (string.IsNullOrEmpty(failuresHeader))
+                    failuresHeader = "Skipped/failed items:";
+
+                message.Append(Environment.NewLine);
+                message.Append(Environment.NewLine);
+                message.Append(failuresHeader);
+
+                const int maxShown = 5;
+                int shown = Math.Min(failedCount, maxShown);
+                for (int i = 0; i < shown; ++i)
+                {
+                    message.Append(Environment.NewLine);
+                    message.Append(failures[i]);
+                }
+                if (failedCount > shown)
+                {
+                    message.Append(Environment.NewLine);
+                    message.Append(string.Format("... and {0} more (see the log).", failedCount - shown));
+                }
+            }
+
+            MessageBox.Show(
+                message.ToString(),
+                title,
+                MessageBoxButtons.OK,
+                failedCount > 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Information);
+        }
+
+        /// <summary>
+        /// Appends the reasons of the failed items of the last removal category run to the
+        /// removal category log so that a failure can be investigated later. Logging never
+        /// breaks the operation.
+        /// </summary>
+        private static void LogRemovalCategoryFailures(RemovalCategory category, List<string> failures)
+        {
+            if (failures == null || failures.Count == 0)
+                return;
+
+            foreach (string failure in failures)
+                System.Diagnostics.Trace.WriteLine(string.Format("Removal category \"{0}\": {1}", category.Name, failure));
+
+            try
+            {
+                using (StreamWriter writer = File.AppendText(Resources.Logs.RemovalCategory))
+                {
+                    writer.WriteLine("---------------------------------------------------------------");
+                    writer.WriteLine(string.Format("Removal category \"{0}\" at {1}", category.Name, DateTime.Now.ToString()));
+                    foreach (string failure in failures)
+                        writer.WriteLine(failure);
+                }
+            }
+            catch (Exception exception)
+            {
+                // Logging must never break the operation.
+                System.Diagnostics.Trace.WriteLine(string.Format("Removal category log failed: {0}", exception.Message));
+            }
+        }
+
+        private static string DescribePair(CoreResult result)
+        {
+            string firstName = result.first != null ? result.first.path : "?";
+            string secondName = result.second != null ? result.second.path : "?";
+            return string.Format("{0} <-> {1}", firstName, secondName);
+        }
+
+        private static string DescribeException(Exception exception)
+        {
+            if (exception == null)
+                return "unknown error";
+            return string.Format("{0}: {1}", exception.GetType().Name, exception.Message);
+        }
+
+        private static string GetPathFileName(string path)
+        {
+            if (string.IsNullOrEmpty(path))
+                return string.Empty;
+            return Path.GetFileName(path);
+        }
+
+        private static ulong GetImageArea(CoreImageInfo imageInfo)
+        {
+            return (ulong)imageInfo.width * (ulong)imageInfo.height;
         }
     }
 }

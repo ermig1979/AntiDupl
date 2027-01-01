@@ -55,6 +55,8 @@ namespace AntiDupl.NET.WinForms
         private ToolStripMenuItem m_moveSecondToFirst;
         private ToolStripMenuItem m_performHintItem;
         private ToolStripMenuItem m_mistakeItem;
+        private List<ToolStripMenuItem> m_removalCategoryItems = new List<ToolStripMenuItem>();
+        private ToolStripMenuItem m_customRemovalCategoryItem;
 
         public ResultsListViewContextMenu(CoreLib core, Options options, CoreOptions coreOptions, MainSplitContainer mainSplitContainer)
         {
@@ -87,6 +89,12 @@ namespace AntiDupl.NET.WinForms
             m_performHintItem = InitFactory.MenuItem.Create("PerformHintMenu", CoreDll.LocalActionType.PerformHint, MakeAction);
             m_mistakeItem = InitFactory.MenuItem.Create("MistakesMenu", CoreDll.LocalActionType.Mistake, MakeAction);
 
+            foreach (RemovalCategory category in RemovalCategories.All)
+            {
+                m_removalCategoryItems.Add(InitFactory.MenuItem.Create(null, category, MakeRemovalCategoryAction));
+            }
+            m_customRemovalCategoryItem = InitFactory.MenuItem.Create(null, null, MakeCustomRemovalCategoryAction);
+
             Opening += new CancelEventHandler(OnOpening);
             m_mainSplitContainer.OnUpdateResults += new MainSplitContainer.UpdateResultsHandler(UpdateResults);
             Resources.Strings.OnCurrentChange += new Resources.Strings.CurrentChangeHandler(UpdateStrings);
@@ -111,6 +119,15 @@ namespace AntiDupl.NET.WinForms
 
             m_mistakeItem.Text = s.ResultsListViewContextMenu_MistakeItem_Text;
             m_performHintItem.Text = s.ResultsListViewContextMenu_PerformHintItem_Text;
+
+            string removalCategoryTemplate = s.ResultsListViewContextMenu_RemovalCategoryItem_Text;
+            if (string.IsNullOrEmpty(removalCategoryTemplate))
+                removalCategoryTemplate = "{0}";
+            for (int i = 0; i < m_removalCategoryItems.Count && i < RemovalCategories.All.Count; ++i)
+            {
+                m_removalCategoryItems[i].Text = string.Format(removalCategoryTemplate, RemovalCategories.All[i].Name);
+            }
+            m_customRemovalCategoryItem.Text = s.ResultsListViewContextMenu_CustomRemovalCategoryItem_Text;
         }
 
         private void OnOpening(object sender, EventArgs e)
@@ -150,6 +167,13 @@ namespace AntiDupl.NET.WinForms
                 {
                     Items.Add(m_mistakeItem);
                 }
+                if (m_mainSplitContainer.resultsListView.HasDuplPairResults())
+                {
+                    Items.Add(new ToolStripSeparator());
+                    foreach (ToolStripMenuItem item in m_removalCategoryItems)
+                        Items.Add(item);
+                    Items.Add(m_customRemovalCategoryItem);
+                }
             }
         }
 
@@ -158,6 +182,39 @@ namespace AntiDupl.NET.WinForms
             ToolStripItem item = (ToolStripItem)sender;
             CoreDll.LocalActionType action = (CoreDll.LocalActionType)item.Tag;
             m_mainSplitContainer.resultsListView.MakeAction(action, CoreDll.TargetType.Selected);
+        }
+
+        private void MakeRemovalCategoryAction(object sender, EventArgs e)
+        {
+            ToolStripItem item = (ToolStripItem)sender;
+            RemovalCategory category = item.Tag as RemovalCategory;
+            if (category != null)
+                m_mainSplitContainer.resultsListView.ApplyRemovalCategoryToSelected(category);
+        }
+
+        /// <summary>
+        /// Handles the "Remove smaller files of category..." item: asks the user for the
+        /// category name, the file name pattern and the case sensitivity, and applies the
+        /// entered category to the selected results only. The entered values are not saved
+        /// anywhere - they are asked again on the next invocation.
+        /// </summary>
+        private void MakeCustomRemovalCategoryAction(object sender, EventArgs e)
+        {
+            // Nothing selected - nothing to do: no dialog at all. The core reports whether
+            // at least one selected result is a duplicate pair (the same check which
+            // enables the 'Delete first/second pictures in selected results' items).
+            if (!m_core.CanApply(CoreDll.ActionEnableType.DuplPair))
+                return;
+
+            RemovalCategory category = null;
+            using (RemovalCategoryForm form = new RemovalCategoryForm())
+            {
+                if (form.ShowDialog() != DialogResult.OK)
+                    return;
+                category = form.Category;
+            }
+            if (category != null)
+                m_mainSplitContainer.resultsListView.ApplyRemovalCategoryToSelected(category);
         }
 
         private void UpdateResults()
